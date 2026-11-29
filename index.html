@@ -12137,6 +12137,96 @@ KD.push(
   {s:"理科", id:"d-gascol", t:"図:気体の集め方", ch:true, f:()=>{ const [k,ex]=pick(GASCOL); return Math.random()<.5 ? [{html:`この気体の集め方は？` + gasColSvg(k)}, k, "", GASCOL.map(x=>x[0]), `${k}:${ex}`] : [{html:`この方法で集めるのに適した気体は？` + gasColSvg(k)}, ex, "", GASCOL.map(x=>x[1])]; }},
 );
 
+/* ===== 理科 総復習:図の問題(顕微鏡・血液の循環・地層の柱状図) ===== */
+/* 顕微鏡:各部分に記号をつけた図 */
+const MICRO = [["A","接眼レンズ",150,18],["B","鏡筒",150,62],["C","レボルバー",132,96],["D","対物レンズ",158,124],["E","ステージ",112,150],["F","反射鏡",150,206],["G","調節ねじ",204,92],["H","アーム",206,138]];
+function microSvg(mark){
+  const st = `stroke="currentColor" stroke-width="2" fill="none"`;
+  let g = `<rect x="138" y="8" width="24" height="22" rx="2" ${st}/>`;                       // 接眼レンズ
+  g += `<rect x="134" y="30" width="32" height="58" rx="3" ${st}/>`;                         // 鏡筒
+  g += `<path d="M126,88 H174 L168,104 H132 Z" ${st}/>`;                                    // レボルバー
+  g += `<rect x="141" y="104" width="10" height="26" ${st}/><rect x="155" y="104" width="9" height="20" ${st}/>`; // 対物レンズ
+  g += `<rect x="96" y="144" width="104" height="10" ${st}/>`;                               // ステージ
+  g += `<line x1="130" y1="150" x2="170" y2="150" stroke="currentColor" stroke-opacity=".4"/>`;
+  g += `<path d="M166,60 C230,60 230,150 200,180 L170,180" ${st}/>`;                         // アーム
+  g += `<circle cx="204" cy="92" r="11" ${st}/><circle cx="204" cy="92" r="3" fill="currentColor"/>`; // 調節ねじ
+  g += `<path d="M135,214 L165,198" ${st}/><ellipse cx="150" cy="206" rx="16" ry="5" transform="rotate(-28 150 206)" ${st}/>`; // 反射鏡
+  g += `<path d="M90,232 H230 L222,218 H98 Z" ${st}/><line x1="170" y1="180" x2="170" y2="218" stroke="currentColor" stroke-width="2"/>`; // 台
+  MICRO.forEach(([k,,x,y])=>{ const on = k===mark; const lx = x<150 ? 40 : x>180 ? 262 : 262;
+    g += `<line x1="${x}" y1="${y}" x2="${lx}" y2="${y}" stroke="${on?'#d64545':'currentColor'}" stroke-opacity="${on?1:.35}" stroke-dasharray="${on?'':'2 2'}"/>`;
+    g += `<text x="${lx + (lx<150?-4:4)}" y="${y+4}" text-anchor="${lx<150?'end':'start'}" font-size="13" font-weight="700" fill="${on?'#d64545':'currentColor'}" opacity="${on?1:.45}">${k}</text>`; });
+  return rkFig(`<svg viewBox="0 0 300 240" role="img" aria-label="顕微鏡">${g}</svg>`, "");
+}
+const MICRO_FACT = [
+  ["顕微鏡で観察するとき、はじめに使うのは？","低倍率の対物レンズ","広い範囲を見て、観察するものを見つけやすいから",["低倍率の対物レンズ","高倍率の対物レンズ","いちばん長い対物レンズ","どれでもよい"]],
+  ["ピントを合わせるとき、対物レンズとプレパラートは？","はじめに近づけてから、遠ざけながら合わせる","レンズをプレパラートにぶつけないため",["はじめに近づけてから、遠ざけながら合わせる","遠い所から近づけながら合わせる","レンズをプレパラートにつけてから合わせる","接眼レンズを動かして合わせる"]],
+  ["高倍率にすると、視野の広さと明るさは？","せまく、暗くなる","",["せまく、暗くなる","広く、明るくなる","せまく、明るくなる","広く、暗くなる"]],
+  ["レンズをとりつける順番は？","接眼レンズ → 対物レンズ","鏡筒にほこりが入らないように、先に接眼レンズをつける",["接眼レンズ → 対物レンズ","対物レンズ → 接眼レンズ","どちらが先でもよい","反射鏡 → 接眼レンズ"]],
+  ["視野の右上に見えるものを中央に動かすには、プレパラートをどちらに動かす？","右上","顕微鏡の像は上下左右が逆。見えている方向に動かす",["右上","左下","右下","左上"]],
+  ["顕微鏡を置く場所は？","直射日光の当たらない、明るく水平な所","",["直射日光の当たらない、明るく水平な所","直射日光の当たる明るい所","暗い所","窓ぎわのななめの台"]],
+];
+/* 血液の循環:心臓・肺・全身・小腸・肝臓・じん臓 */
+const BLOOD = {a:["肺動脈","静脈血"], b:["肺静脈","動脈血"], c:["大動脈","動脈血"], d:["大静脈","静脈血"], e:["門脈(小腸から肝臓へ)","静脈血"], f:["じん臓から出る静脈","静脈血"]};
+function bloodSvg(mark){
+  const R="#d64545", B="#3b6fd6";
+  const v = (k, d, col) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${mark===k?5:3}" ${mark&&mark!==k?'stroke-opacity=".55"':''} marker-end="url(#ar${col===R?'r':'b'})"/>`;
+  const box = (x,y,w,h,t) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--surface,#fff)" stroke="currentColor" stroke-width="1.6"/><text x="${x+w/2}" y="${y+h/2+5}" text-anchor="middle" font-size="13" fill="currentColor">${t}</text>`;
+  const lab = (k,x,y) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="14" font-weight="800" fill="${mark===k?'#d64545':'currentColor'}">${k}</text>`;
+  let g = `<defs><marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="${R}"/></marker><marker id="arb" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="${B}"/></marker></defs>`;
+  g += v("a", "M135,128 V62", B) + v("b", "M185,62 V128", R);
+  g += v("c", "M200,150 H262 V292", R) + v("d", "M48,292 V150 H112", B);
+  g += `<path d="M262,215 H232" stroke="${R}" stroke-width="3" fill="none" marker-end="url(#arr)"/><path d="M262,268 H218" stroke="${R}" stroke-width="3" fill="none" marker-end="url(#arr)"/>`;
+  g += v("e", "M168,268 H138 V250", B) + v("f", "M182,215 H62 V214", B);
+  g += `<path d="M100,232 H62" stroke="${B}" stroke-width="3" fill="none" marker-end="url(#arb)"/>`;
+  g += `<path d="M262,292 V305 H48 V292" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3" fill="none"/><text x="155" y="300" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">全身の細胞</text>`;
+  g += box(110,20,100,40,"肺") + box(112,128,88,44,"心臓") + box(182,200,50,30,"じん臓") + box(168,254,50,30,"小腸") + box(100,218,52,30,"肝臓");
+  g += lab("a",122,98) + lab("b",198,98) + lab("c",276,180) + lab("d",34,180) + lab("e",152,282) + lab("f",120,210);
+  return rkFig(`<svg viewBox="0 0 300 312" role="img" aria-label="血液の循環">${g}</svg>`, "赤:動脈血 青:静脈血(矢印は血液の流れる向き)");
+}
+/* 地層の柱状図 */
+const STRATA = {"れき":"rkg","砂":"rks","泥":"rkm","火山灰":"rkv","石灰岩":"rkl"};
+const strataDefs = `<defs>
+  <pattern id="rkg" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="14" height="12" fill="#f4e7cf"/><circle cx="4" cy="4" r="3" fill="none" stroke="#6b5532"/><circle cx="11" cy="9" r="2.5" fill="none" stroke="#6b5532"/></pattern>
+  <pattern id="rks" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#f7efd9"/><circle cx="2" cy="2" r="1" fill="#8a6d3b"/><circle cx="6" cy="6" r="1" fill="#8a6d3b"/></pattern>
+  <pattern id="rkm" width="10" height="6" patternUnits="userSpaceOnUse"><rect width="10" height="6" fill="#d9d3c7"/><line x1="0" y1="3" x2="10" y2="3" stroke="#7b7468" stroke-width=".8"/></pattern>
+  <pattern id="rkv" width="12" height="10" patternUnits="userSpaceOnUse"><rect width="12" height="10" fill="#fbe2e0"/><path d="M2,2 L5,8 L8,2" fill="none" stroke="#c0392b" stroke-width="1.2"/></pattern>
+  <pattern id="rkl" width="16" height="10" patternUnits="userSpaceOnUse"><rect width="16" height="10" fill="#e6eef5"/><path d="M0,5 H16 M8,0 V5 M0,5 V10" stroke="#5d7a96" stroke-width="1" fill="none"/></pattern></defs>`;
+function column(x, top, layers, label, elev){
+  let y = top, g = `<text x="${x+25}" y="${top-24}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${label}</text>`;
+  if(elev!=null) g += `<text x="${x+25}" y="${top-8}" text-anchor="middle" font-size="11" fill="currentColor">標高${elev}m</text>`;
+  layers.forEach(([t,h,mk])=>{ g += `<rect x="${x}" y="${y}" width="50" height="${h}" fill="url(#${STRATA[t]})" stroke="currentColor" stroke-width="1"/>`; if(mk) g += `<text x="${x+58}" y="${y+h/2+5}" font-size="13" font-weight="800" fill="#d64545">${mk}</text>`; y += h; });
+  return g;
+}
+function legend(y, kinds){ return kinds.map((t,i)=>`<rect x="${10+i*62}" y="${y}" width="16" height="12" fill="url(#${STRATA[t]})" stroke="currentColor" stroke-width=".8"/><text x="${30+i*62}" y="${y+11}" font-size="11" fill="currentColor">${t}</text>`).join(""); }
+
+KD.push(
+  {s:"理科", id:"d-micro", t:"図:顕微鏡のつくりと使い方", ch:true, f:()=>{ const k=ri(0,2);
+    if(k===0){ const [m,name] = pick(MICRO); return [{html:`図の ${m} の部分の名前は？` + microSvg(m)}, name, "", choose(name, MICRO.map(x=>x[1]))]; }
+    if(k===1){ const e=pick([5,10,15]), o=pick([4,10,40]); const a=`${e*o}倍`; return [`接眼レンズが ${e}倍、対物レンズが ${o}倍 のとき、顕微鏡の倍率は？`, a, "倍率 ＝ 接眼レンズの倍率 × 対物レンズの倍率", [a, `${e+o}倍`, `${e*o*10}倍`, `${e*o/2}倍`]]; }
+    const [q,a,h,c] = pick(MICRO_FACT); return [q, a, h, c]; }},
+  {s:"理科", id:"d-blood", t:"図:血液の循環", ch:true, f:()=>{ const k=ri(0,3); const names = Object.entries(BLOOD).map(([m,[n]])=>`${m}(${n})`);
+    if(k===0){ const m = pick(["a","b","c","d","e"]); const n = BLOOD[m][0]; return [{html:`図の ${m} の血管の名前は？` + bloodSvg(m)}, n, "心臓から出る血管が動脈、心臓にもどる血管が静脈", choose(n, ["肺動脈","肺静脈","大動脈","大静脈","門脈(小腸から肝臓へ)"])]; }
+    if(k===1){ const m = pick(["a","b","c","d"]); const t = BLOOD[m][1]; return [{html:`図の ${m}(${BLOOD[m][0]})に流れているのは？` + bloodSvg(m)}, t, "肺で酸素をとり入れた血液が動脈血。肺静脈には動脈血、肺動脈には静脈血が流れる", ["動脈血","静脈血"]]; }
+    const Q = [["酸素を最も多くふくむ血液が流れている血管は？","b(肺静脈)","肺で酸素をとり入れた直後の血液"],["食事のあと、栄養分を最も多くふくむ血液が流れている血管は？","e(門脈(小腸から肝臓へ))","小腸の柔毛で吸収した栄養分は、まず肝臓へ運ばれる"],["尿素などの不要な物質が最も少ない血液が流れている血管は？","f(じん臓から出る静脈)","じん臓で不要な物質がこし出されたあとの血液"]];
+    const [q,a,h] = Q[k===2 ? ri(0,1) : 2];
+    return [{html:q + bloodSvg(null)}, a, h, choose(a, names)]; }},
+  {s:"理科", id:"d-strata", t:"図:地層の柱状図", ch:true, f:()=>{ const k=ri(0,2);
+    if(k===0){ const up = Math.random()<.5; const seq = up ? ["れき","砂","泥"] : ["泥","砂","れき"];      // 下から順
+      const layers = [...seq].reverse().map(t=>[t, 38]);
+      const a = up ? "しだいに深くなった(河口から遠くなった)" : "しだいに浅くなった(河口に近くなった)";
+      return [{html:`この地層が下から順に積もる間に、この場所の海の深さはどう変わった？` + rkFig(`<svg viewBox="0 0 220 180" role="img" aria-label="柱状図">${strataDefs}${column(80,36,layers,"ある地点")}${legend(160,["れき","砂","泥"])}</svg>`, "地層の逆転はないものとする")}, a, "粒が大きいものほど河口の近く(浅い所)に、小さいものほど沖(深い所)に積もる", ["しだいに深くなった(河口から遠くなった)","しだいに浅くなった(河口に近くなった)","変わらなかった","わからない"]]; }
+    if(k===1){ let eA, dA, slope, eB, vB, dB; do{ eA = pick([60,70,80,90]); dA = pick([10,14,18]); slope = pick([-6,-4,0,4,6]); eB = eA + pick([-10,0,10]); vB = eA - dA + slope; dB = eB - vB; }while(dB < 6 || dB > 24);
+      const sc = 4, mk = (d) => { const above = d*sc; return [["泥",Math.round(above*.5)],["砂",Math.round(above*.5)],["火山灰",12,"X"],["れき",30]]; };
+      const svg = `<svg viewBox="0 0 260 ${Math.max(dA,dB)*sc+130}" role="img" aria-label="柱状図">${strataDefs}${column(40,40,mk(dA),"A地点(西)",eA)}${column(160,40,mk(dB),"B地点(東)",eB)}${legend(Math.max(dA,dB)*sc+100,["れき","砂","泥","火山灰"])}</svg>`;
+      const a = slope===0 ? "水平(傾いていない)" : slope>0 ? "西が低い" : "東が低い";
+      return [{html:`火山灰の層 X は同じ層。A地点の地表から ${dA}m、B地点の地表から ${dB}m の深さにある。この地層はどちらに低く傾いている？` + rkFig(svg, "南北方向には傾いていないものとする")}, a, `X の標高を比べる。A:${eA}−${dA}＝${eA-dA}m、B:${eB}−${dB}＝${vB}m`, ["西が低い","東が低い","水平(傾いていない)","わからない"]]; }
+    const F = [["火山灰の層(凝灰岩)があることから、地層ができた当時に何があった？","火山の噴火","火山灰の層は、離れた地点の地層をつなぐ目印(かぎ層)になる",["火山の噴火","大きな地震","川のはんらん","氷河の移動"]],
+               ["サンゴの化石が見つかった層ができた当時の環境は？","あたたかくて浅い海","サンゴのように環境がわかる化石を示相化石という",["あたたかくて浅い海","冷たくて深い海","湖や河口","寒い陸地"]],
+               ["石灰岩の層に、うすい塩酸をかけるとどうなる？","二酸化炭素が発生する","チャートは塩酸をかけても気体が出ない",["二酸化炭素が発生する","酸素が発生する","水素が発生する","何も起こらない"]]];
+    const [q,a,h,c] = pick(F);
+    return [{html:q + rkFig(`<svg viewBox="0 0 320 200" role="img" aria-label="柱状図">${strataDefs}${column(135,36,[["泥",30],["石灰岩",30],["火山灰",14],["砂",30],["れき",30]],"ある地点")}${legend(182,["れき","砂","泥","火山灰","石灰岩"])}</svg>`, "")}, a, h, c]; }},
+);
+
 KD.forEach(d=>{ d.g = "期末:" + d.s; d.qend = ""; d.kim = true; });
 
 /* ---------- 単元(教科書ページ)と範囲 ---------- */
@@ -12164,7 +12254,7 @@ const KU = {
   "r1-mat":  {s:"理科", n:"身のまわりの物質とその性質・気体の性質", p:"p70〜100", d:["k-dens","k-dens2","k-gas","d-gascol"], sets:["rk-ka-1","rk-sample-1"]},
   "r1-sol":  {s:"理科", n:"水溶液の性質・物質の姿と状態変化", p:"p101〜137", d:["k-conc","k-solub","k-state"], sets:["rk-ka-1"]},
   "r1-light":{s:"理科", n:"光の世界(反射・屈折)", p:"p138〜147", d:["k-refl","k-sound","k-spring","d-lens"], sets:["rk-bu-1"]},
-  "r2-bio":  {s:"理科", n:"生物のからだのつくりとはたらき", p:"p86〜165", d:["k-transp","k-bio"], sets:["rk-se-2"]},
+  "r2-bio":  {s:"理科", n:"生物のからだのつくりとはたらき", p:"p86〜165", d:["k-transp","k-bio","d-blood","d-micro"], sets:["rk-se-2"]},
   "r2-wx":   {s:"理科", n:"気象の観測(圧力・湿度・露点)", p:"p166〜194", d:["k-pres","k-hum","k-dew","d-wx","d-front"], sets:["rk-ch-2"]},
   "r2-wx2":  {s:"理科", n:"単元3 天気とその変化", p:"p166〜187", d:["k-pres","k-hum","k-dew","d-wx","d-front"], sets:["rk-ch-2"]},
   "r3-life": {s:"理科", n:"生命の連続性(細胞分裂・遺伝・進化)", p:"p72〜125", d:["k-gene"], sets:["rk-se-3"]},
