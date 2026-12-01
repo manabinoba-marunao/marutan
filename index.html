@@ -14965,9 +14965,11 @@ async function gpCreate(){
   const sets = GPX.form.mode==="same" ? [...ui.selected] : [];
   if(GPX.form.mode==="same" && !sets.length){ GPX.err = "先に「セットを選ぶ」タブで、出題するセットを選んでください"; return render(); }
   const titles = SETS.filter(s=>ui.selected.has(s.id)).map(s=>s.title);
-  const title = GPX.form.mode==="same" ? (titles.length>1 ? `${titles[0]} ほか${titles.length-1}セット` : titles[0]) : "それぞれ選んだセット";
+  const dir = gpCreateDir();
+  let title = GPX.form.mode==="same" ? (titles.length>1 ? `${titles[0]} ほか${titles.length-1}セット` : titles[0]) : "それぞれ選んだセット";
+  if(SKILLS[dir]) title = `${SKILLS[dir].ic} ${title}`;   // 読む・書く・ならべるの回は、題名の頭に印(GASが dir を受けつけなくても、ここから読みとれる)
   GPX.busy = true; GPX.err = ""; render();
-  const j = await gpApi("gpCreate", {mode:GPX.form.mode, sets, dir:ui.mode||"en2ja", sec:GPX.form.sec, title, org:gpOrg()});
+  const j = await gpApi("gpCreate", {mode:GPX.form.mode, sets, dir, sec:GPX.form.sec, title, org:gpOrg()});
   GPX.busy = false;
   if(!j.ok){ GPX.err = "部屋を作れませんでした。通信を確かめて、もう一度ためしてね"; return render(); }
   GPX.code = j.code; GPX.host = j.host; GPX.room = j.room; GPX.phase = "host"; ui.view = "gp"; render(); gpPoll(2500);
@@ -15026,6 +15028,13 @@ function gpHostTick(){
 }
 
 /* ---- 生徒:一斉スタート ---- */
+/* GPの出題のしかた:英→日などの4択に加えて、英語なら 🎤読む・✍️書く・🔤ならべる もGPで競える */
+function gpCreateDir(){ return SKILLS[ui.mode] ? (ui.subject==="英語" ? ui.mode : "ja2en") : (ui.mode || "en2ja"); }
+function gpDir(R){
+  if(SKILLS[R.dir]) return R.dir;
+  const t = String(R.title||""), k = Object.keys(SKILLS).find(x=>t.startsWith(SKILLS[x].ic+" "));
+  return k || R.dir || "en2ja";
+}
 function gpWords(){
   const R = GPX.room;
   const ids = R.mode==="same" ? new Set(R.sets) : ui.selected;
@@ -15045,17 +15054,20 @@ function gpBegin(){
   }, 150);
 }
 function gpGo(words){
-  const R = GPX.room, keepMode = ui.mode;
-  ui.mode = R.dir || "en2ja";
+  const R = GPX.room, keepMode = ui.mode, keepSubj = ui.subject, dir = gpDir(R);
+  ui.mode = dir;
+  if(SKILLS[dir]) ui.subject = "英語";   // 読む・書く・ならべるは英単語で出す(英語以外の語は4択になる)
   let qs;
   const build = () => { const out = []; while(out.length < 400){ out.push(...shuffle(words).map(makeQuestion)); if(!words.length) break; } return out; };
-  try{ qs = R.mode==="same" ? gpWithSeed(R.seed, build) : build(); } finally { ui.mode = keepMode; }
+  try{ qs = R.mode==="same" ? gpWithSeed(R.seed, build) : build(); } finally { ui.mode = keepMode; ui.subject = keepSubj; }
   stopTimer(); sendState = ["",""];
   quiz = {label:"🏁 マル単GP", pool:words, qs, i:0, wrong:[], timed:true, sec:R.sec, startedAt:Date.now(),
     endAt: R.endAt - GPX.off, doneBefore:new Set(SETS.filter(setDone).map(s=>s.id)),
     gp:{score:0, streak:0, ok:0, n:0}};
   timerId = setInterval(tick, 250);
   GPX.phase = "play"; ui.view = "quiz"; render();
+  // 🎤読むの回は、スタートと同時にマイクをオン(押し直さなくても、どんどん読める)
+  if(dir==="read" && SRC && !rdRec && rdCur()){ rdWant = true; try{ rdStart(); }catch(e){ rdWant = false; } render(); }
   gpPoll(4000);   // 先生が途中で「終了」したら、生徒の画面も止める
 }
 function gpOnAnswer(ok){
@@ -15158,7 +15170,7 @@ function viewGPHome(){
         <div><p class="label">問題</p><div class="seg">
           <button aria-pressed="${F.mode==="same"}" data-act="gpmode" data-v="same">みんな同じ問題</button>
           <button aria-pressed="${F.mode==="free"}" data-act="gpmode" data-v="free">それぞれ別の問題</button></div>
-          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が同じ順番で出ます(いま <b>${nSel}</b> セット選択中)。出題の向きも、いまの設定(${({en2ja:"英→日",ja2en:"日→英",mix:"まぜる"})[ui.mode]||"英→日"})になります。` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
+          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が同じ順番で出ます(いま <b>${nSel}</b> セット選択中)。出題のしかたも、いまの設定(${SKILLS[gpCreateDir()] ? SKILLS[gpCreateDir()].ic+" "+SKILLS[gpCreateDir()].nm : ({en2ja:"英→日",ja2en:"日→英",mix:"まぜる"})[gpCreateDir()]||"英→日"})になります。${gpCreateDir()==="read"?"<br>🎤 読むの回は、スタートと同時にマイクがオンになります(はじめてのときは、マイクの許可を押してね)。":""}` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
         <div><p class="label">時間</p><div class="seg">${mins.map(([v,l])=>`<button aria-pressed="${F.sec===v}" data-act="gpsec" data-v="${v}">${l}</button>`).join("")}</div></div>
         <button class="primary" data-act="gpcreate" ${GPX.busy?"disabled":""}>部屋を作る</button>
       </div>

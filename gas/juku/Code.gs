@@ -370,7 +370,7 @@ function gpCreate(p){
     for(let i = 0; i < 40; i++){ code = String(1000 + Math.floor(Math.random() * 9000)); if(!gpGet_(code)) break; }
     const r = {code, host: randStr(16), org: String(p.org || "").slice(0, 40), title: String(p.title || "").slice(0, 80), mode: p.mode === "free" ? "free" : "same",
       sets: (Array.isArray(p.sets) ? p.sets : []).slice(0, 300).map(String),
-      dir: ["en2ja", "ja2en", "mix"].indexOf(p.dir) >= 0 ? p.dir : "en2ja",
+      dir: ["en2ja", "ja2en", "mix", "read", "spell", "tiles"].indexOf(p.dir) >= 0 ? p.dir : "en2ja",
       sec: Math.max(30, Math.min(1200, Number(p.sec) || 300)),
       seed: Math.floor(Math.random() * 2147483647), status: "lobby", players: [], created: Date.now(), startAt: 0, endAt: 0};
     gpPut_(r);
