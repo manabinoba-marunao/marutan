@@ -408,6 +408,28 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
 [data-skin="world"] body.quizzing .choice.right{background:rgba(225,244,232,.95)}
 [data-skin="world"] body.quizzing .choice.wrong{background:rgba(251,225,228,.95)}
 [data-skin="world"] body.quizzing .kbd{display:inline-block;background:rgba(255,253,246,.8);border-radius:8px;padding:2px 10px}
+/* 世界にひとつ(好きな画像を背景に・この端末だけ):ゴシックな黒×銀×深紅 */
+:root[data-skin="mypic"]{
+  --bg:#14111C; --surface:#1E1A28; --ink:#EEE8F4; --muted:#B4ABC4; --line:#3A3150;
+  --accent:#B3123A; --accent-ink:#FFFFFF; --accent-soft:#3A1824;
+  --marker:#6B1530; --ok:#5FD39A; --ok-soft:#173A2B; --ng:#FF5C7A; --ng-soft:#3E1622;
+  --en:"Cinzel", "Times New Roman", serif;
+  --ja:"Zen Old Mincho", "Hiragino Mincho ProN", serif; --head:"Zen Antique", var(--ja);
+  --r:10px; --rs:6px; color-scheme:dark;
+}
+[data-skin="mypic"] body{background:linear-gradient(rgba(14,11,20,.9), rgba(14,11,20,.55) 200px, rgba(14,11,20,.25) 440px), var(--mypic, none) center top/cover fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
+[data-skin="mypic"] body.quizzing{background:linear-gradient(rgba(14,11,20,.85), rgba(14,11,20,0) 150px), var(--mypic, none) center top/cover fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
+[data-skin="mypic"] .panel{background:rgba(30,26,40,.93);border:1px solid #5A4E70;box-shadow:0 8px 24px rgba(0,0,0,.5), inset 0 0 0 1px rgba(201,195,214,.08)}
+[data-skin="mypic"] .brand h1{font-weight:400;color:#EEE8F4;text-shadow:0 0 10px rgba(179,18,58,.8)}
+[data-skin="mypic"] .brand h1::after{content:" 🖤";font-size:.6em}
+[data-skin="mypic"] h2{font-weight:400;letter-spacing:.06em}
+[data-skin="mypic"] body.quizzing .card{background:rgba(30,26,40,.86)}
+[data-skin="mypic"] body.quizzing .choice{background:rgba(30,26,40,.86)}
+[data-skin="mypic"] .peekbtn{display:block;background:rgba(30,26,40,.9);color:#EEE8F4;border-color:#5A4E70}
+.mypic-box{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px 14px;border-radius:12px;background:#1E1A28;color:#EEE8F4;border:1px solid #5A4E70}
+.mypic-box span{font-size:13px;color:#C9C3D6}
+.mypic-pick{align-self:flex-start;display:inline-block;margin-top:4px;padding:10px 16px;border-radius:999px;background:#B3123A;color:#fff;font-weight:700;cursor:pointer}
+.mypic-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;background:#1E1A28;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
 /* 📷 写真を見る(タップで問題をかくす/もどす) */
 .peekbtn{display:none;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:700;background:rgba(255,253,246,.92);border:1.5px solid var(--line);color:var(--ink);box-shadow:0 4px 12px rgba(30,42,68,.3)}
 [data-skin="world"] .peekbtn{display:block}
@@ -13037,21 +13059,25 @@ const SKINS = [
   {id:"gaming",name:"ゲーミング虹 🌈", ds:"虹色に光りつづける最強版", sw:["#07070C","#FF3CAC","#18C8FF","#7CFF6B"], fonts:"family=Orbitron:wght@500;700&family=M+PLUS+1p:wght@400;700&family=Dela+Gothic+One", need:20},
   // ↓ ガチャ大会の景品:gift = やりきリストの先生画面でわたす景品のid(当たった人だけ使える)
   {id:"owl",   name:"フクロウくん 🦉", ds:"フクロウくんがいっしょに応援", sw:["#FFF8E1","#F5C518","#1E9E55","#3B2A1A"], fonts:"family=Fredoka:wght@400;600;700&family=Kiwi+Maru:wght@400;500&family=Mochiy+Pop+One", gift:"mt_owl"},
-  {id:"world", name:"塾長と世界旅行 ✈️", ds:"塾長の旅の写真がいっぱい", sw:["#F4EEDC","#1F5FA8","#C8102E","#FFE08A"], fonts:"family=Rubik:wght@400;600;700&family=M+PLUS+1p:wght@400;700&family=Dela+Gothic+One", gift:"mt_world"}
+  {id:"world", name:"塾長と世界旅行 ✈️", ds:"塾長の旅の写真がいっぱい", sw:["#F4EEDC","#1F5FA8","#C8102E","#FFE08A"], fonts:"family=Rubik:wght@400;600;700&family=M+PLUS+1p:wght@400;700&family=Dela+Gothic+One", gift:"mt_world"},
+  // ↓ 世界にひとつのきせかえ:only = 使える生徒のID(名簿)。画像は本人の端末にだけ保存し、アプリ(GitHub)には置かない
+  {id:"mypic", name:"世界にひとつ 🖤", ds:"好きな画像を背景に(この端末だけ)", sw:["#14111C","#B3123A","#C9C3D6","#2A2238"], fonts:"family=Cinzel:wght@500;700&family=Zen+Old+Mincho:wght@500;700&family=Zen+Antique", only:["6"]}
 ];
-const THEME_COLOR = {owl:"#F5C518", world:"#1F5FA8", base:"#0F5257", mono:"#111111", color:"#E91E63", pop:"#FF9F1C", cute:"#D64A82", neko:"#F0803C", neon:"#0B0420", zoo:"#3E9B4F", gaming:"#07070C"};
+const THEME_COLOR = {mypic:"#14111C", owl:"#F5C518", world:"#1F5FA8", base:"#0F5257", mono:"#111111", color:"#E91E63", pop:"#FF9F1C", cute:"#D64A82", neko:"#F0803C", neon:"#0B0420", zoo:"#3E9B4F", gaming:"#07070C"};
 function skinMaru(){ return ui.name ? totalMaru() : 0; }
 function skinGifts(){ const u = ui.name && mem.users[ui.name]; return u && Array.isArray(u.gifts) ? u.gifts : []; }
+function skinSid(){ const u = ui.name && mem.users[ui.name]; return u && u.sid != null ? String(u.sid) : ""; }
 function skinOpen(s){ if(isTesterName(ui.name)) return true;   // テスト用アカウントは、きせかえをぜんぶ試せる
+  if(s.only) return s.only.includes(skinSid());
   if(s.gift) return skinGifts().includes(s.gift); return !s.need || skinMaru() >= s.need; }
-function newSkins(){ const u = ui.name && mem.users[ui.name]; if(!u) return []; const seen = u.skinsSeen || []; return SKINS.filter(s => (s.need || s.gift) && skinOpen(s) && !seen.includes(s.id)); }
-function markSkinsSeen(){ const u = ui.name && mem.users[ui.name]; if(!u) return; u.skinsSeen = SKINS.filter(s => (s.need || s.gift) && skinOpen(s)).map(s => s.id); save(); }
+function newSkins(){ const u = ui.name && mem.users[ui.name]; if(!u) return []; const seen = u.skinsSeen || []; return SKINS.filter(s => (s.need || s.gift || s.only) && skinOpen(s) && !seen.includes(s.id)); }
+function markSkinsSeen(){ const u = ui.name && mem.users[ui.name]; if(!u) return; u.skinsSeen = SKINS.filter(s => (s.need || s.gift || s.only) && skinOpen(s)).map(s => s.id); save(); }
 const loadedFonts = new Set();
 function curSkin(){
   const id = (ui.name && mem.users[ui.name]?.skin) || mem.skin || "base";
   const s = SKINS.find(x => x.id === id);
   if(!s) return "base";
-  if((ui.name || s.gift) && !skinOpen(s)) return "base";   // マルが足りないごほうびきせかえは使えない
+  if((ui.name || s.gift || s.only) && !skinOpen(s)) return "base";   // マルが足りないごほうびきせかえは使えない
   return id;
 }
 function applySkin(){
@@ -13063,8 +13089,27 @@ function applySkin(){
     document.head.appendChild(l);
   }
   if(s.id==="base") delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = s.id;
+  if(s.id==="mypic"){ const d = mypicGet(); document.documentElement.style.setProperty("--mypic", d ? `url("${d}")` : "none"); }
+  else document.documentElement.style.removeProperty("--mypic");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[s.id]);
 }
+/* 世界にひとつのきせかえ:画像は本人の端末(localStorage)にだけ保存する */
+function mypicKey(){ return "mt_mypic_" + (skinSid() || ui.name || "guest"); }
+function mypicGet(){ try { return localStorage.getItem(mypicKey()) || ""; } catch(e) { return ""; } }
+function mypicSet(file){
+  if(!file || !/^image\//.test(file.type)) return;
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => {
+    const M = 1400, k = Math.min(1, M / Math.max(im.width, im.height));
+    const c = document.createElement("canvas"); c.width = Math.round(im.width*k); c.height = Math.round(im.height*k);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    let d = c.toDataURL("image/jpeg", .82); if(d.length > 1800000) d = c.toDataURL("image/jpeg", .6);
+    try { localStorage.setItem(mypicKey(), d); } catch(e) { alertBox("画像が大きすぎて保存できませんでした。別の画像をえらんでね"); return; }
+    setSkin("mypic"); render(); };
+    im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function alertBox(t){ const n = document.createElement("div"); n.className = "mypic-toast"; n.textContent = t; document.body.appendChild(n); setTimeout(() => n.remove(), 3500); }
 function setSkin(id){
   const sk = SKINS.find(x => x.id === id); if(!sk || !skinOpen(sk)) return;
   if(ui.name){ (mem.users[ui.name] ||= {rec:{}}).skin = id; }
@@ -13075,9 +13120,11 @@ function viewSkinSheet(){
   return `<div class="modal" data-act="closemodal"><div class="sheet" role="dialog" aria-modal="true" aria-label="きせかえ">
     <div class="top"><h2 style="margin:0">きせかえ</h2><button class="link" data-act="closemodal">とじる</button></div>
     <p class="note" style="margin:0">タップすると画面の色と文字のデザインが変わります。名前ごとに覚えておきます。<br>🔒のきせかえは、マル単で<b>マル(ぜんぶ覚えたセット)</b>を集めると使えるようになるよ。${ui.name?`いまのマル:<b>${skinMaru()}</b>こ`:""}</p>
-    <div class="skins">${SKINS.map(s=>{ const open = skinOpen(s) && (ui.name || !(s.need || s.gift)); return `<button class="skin${open?"":" locked"}" aria-pressed="${s.id===cur}" ${open?`data-act="skin" data-v="${s.id}"`:"disabled"}>
+    <div class="skins">${SKINS.filter(s => !s.only || skinOpen(s)).map(s=>{ const open = skinOpen(s) && (ui.name || !(s.need || s.gift)); return `<button class="skin${open?"":" locked"}" aria-pressed="${s.id===cur}" ${open?`data-act="skin" data-v="${s.id}"`:"disabled"}>
       <span class="sw" style="background:${s.sw[0]}">${s.sw.slice(1).map(c=>`<b style="background:${c}"></b>`).join("")}</span>
-      <span class="nm">${open?"":"🔒 "}${s.name}${s.id===cur?"　✓":""}</span><span class="ds">${s.ds}</span>${s.gift?`<span class="lk">${open?"🎁 ガチャ大会の景品 ✓":"🎁 ガチャ大会の景品(当たった人だけ)"}</span>`:""}${s.need?`<span class="lk">${open?`マル${s.need}こで解放 ✓`:ui.name?`マル${s.need}こで解放(あと${s.need-skinMaru()}こ)`:`マル${s.need}こで解放(名前を入れてね)`}</span>`:""}</button>`; }).join("")}</div>
+      <span class="nm">${open?"":"🔒 "}${s.name}${s.id===cur?"　✓":""}</span><span class="ds">${s.ds}</span>${s.gift?`<span class="lk">${open?"🎁 ガチャ大会の景品 ✓":"🎁 ガチャ大会の景品(当たった人だけ)"}</span>`:""}${s.need?`<span class="lk">${open?`マル${s.need}こで解放 ✓`:ui.name?`マル${s.need}こで解放(あと${s.need-skinMaru()}こ)`:`マル${s.need}こで解放(名前を入れてね)`}</span>`:""}${s.only?`<span class="lk">🖤 あなただけのきせかえ</span>`:""}</button>`; }).join("")}</div>
+    ${SKINS.some(s => s.only && skinOpen(s)) && ui.name ? `<div class="mypic-box"><b>🖤 世界にひとつのきせかえ</b><span>好きな画像を背景にできます。画像はこの端末の中だけに保存され、ほかの人には見えません。</span>
+      <label class="mypic-pick">🖼 ${mypicGet() ? "画像をかえる" : "画像をえらぶ"}<input type="file" accept="image/*" data-act="mypic" hidden></label></div>` : ""}
   </div></div>`;
 }
 
@@ -13321,7 +13368,7 @@ function peekBtn(){
   }
 
   const on = document.body.classList.contains("peek");
-  b.textContent = on ? "↩ 問題にもどる" : "📷 写真を見る";
+  b.textContent = on ? "↩ 問題にもどる" : (document.documentElement.dataset.skin === "mypic" ? "🖼 画像を見る" : "📷 写真を見る");
   b.setAttribute("aria-pressed", on);
 }
 /* ---------- views ---------- */
@@ -15340,7 +15387,9 @@ document.addEventListener("submit", e=>{
   mqSet({kind:'guest', nickname:v}); render();
 });
 document.addEventListener("change", e=>{
-  const t = e.target; if(t.dataset.act!=="sel") return;
+  const t = e.target;
+  if(t.dataset.act==="mypic"){ mypicSet(t.files && t.files[0]); t.value = ""; return; }
+  if(t.dataset.act!=="sel") return;
   t.checked ? ui.selected.add(t.dataset.id) : ui.selected.delete(t.dataset.id); render();
 });
 document.addEventListener("click", async e=>{
