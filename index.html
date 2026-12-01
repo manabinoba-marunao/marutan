@@ -367,6 +367,11 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
 [data-skin="owl"] #owlSay.show::after{content:"";position:absolute;right:26px;bottom:-11px;width:16px;height:16px;background:#fff;border-right:2.5px solid #3B2A1A;border-bottom:2.5px solid #3B2A1A;transform:rotate(45deg)}
 @keyframes owlPop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
 [data-skin="owl"] body.quizzing #owlBuddy,[data-skin="owl"] body.quizzing #owlSay{display:none}
+[data-skin="world"] #owlBuddy{display:block;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px));width:clamp(78px,19vw,130px);aspect-ratio:360/498;box-sizing:content-box;background:url("gift/jukucho_front.webp") center/cover no-repeat;border:5px solid #FFFDF6;border-bottom-width:14px;border-radius:3px;padding:0;margin:0;cursor:pointer;z-index:30;box-shadow:0 6px 14px rgba(30,42,68,.35);transform:rotate(-4deg);-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
+[data-skin="world"] #owlBuddy:focus-visible{outline:3px solid #1F5FA8;outline-offset:4px}
+[data-skin="world"] #owlSay.show{display:block;position:fixed;right:calc(max(12px,env(safe-area-inset-right,0px)) + clamp(20px,5vw,40px));bottom:calc(106px + env(safe-area-inset-bottom,0px) + clamp(110px,27vw,185px));max-width:min(270px,72vw);background:#FFFDF6;color:#1E2A44;border:2px solid #1F5FA8;border-radius:16px;padding:10px 14px;font:500 15px/1.55 var(--ja);box-shadow:0 4px 0 #C8102E;z-index:31;animation:owlPop .25s ease}
+[data-skin="world"] #owlSay.show::after{content:"";position:absolute;right:30px;bottom:-10px;width:15px;height:15px;background:#FFFDF6;border-right:2px solid #1F5FA8;border-bottom:2px solid #1F5FA8;transform:rotate(45deg)}
+[data-skin="world"] body.quizzing #owlBuddy,[data-skin="world"] body.quizzing #owlSay{display:none}
 [data-skin="owl"] .panel{border:2.5px solid #3B2A1A;box-shadow:0 5px 0 #F5C518}
 [data-skin="owl"] .brand h1{font-weight:400;color:#3B2A1A;text-shadow:3px 3px 0 #F5C518}
 [data-skin="owl"] .brand h1::after{content:" 🎓";font-size:.7em}
@@ -16282,16 +16287,18 @@ body.quizzing .mq-jump{display:none}
   document.addEventListener("click",e=>{ if(!j.contains(e.target)) set(false); });
 })();</script>
 <script>if(JUKU){ const j=document.querySelector(".mq-jump"); if(j) j.remove(); }</script>
-<button id="owlBuddy" type="button" aria-label="フクロウくん(タッチすると応援してくれる)"></button>
+<button id="owlBuddy" type="button" aria-label="タッチすると応援してくれる"></button>
 <div id="owlSay" role="status" aria-live="polite"></div>
 <script>
 (function(){
+  const WORLD=["ペルーのマチュピチュは標高2400m！単語も一歩ずつ登ろう。","ボリビアのウユニ塩湖では、夜は星が足元にも広がるんだ。","タンザニアでは「ポレポレ（ゆっくりゆっくり）」。あせらず続けよう。","フィリピンの「Padayon！」は「前へ進め！」って意味だよ。","英語が話せると、世界中に友だちができるよ。","旅も勉強も、最初の一歩がいちばん大事。","この単語、いつか旅先で使う日が来るかもね。","塾長もまだ旅の途中。いっしょに世界を広げよう！","出会いから学び、学びから世界へ。今日の1セットが、その一歩だ。","まちがえるのは、旅先で道に迷うのと同じ。迷った分だけ覚えるよ。","世界は思ったより近い。英語は、そのとびらのカギだ。","今日もマル直に来てくれて、ありがとう！","量が質を生む。コツコツ積み上げよう！","いつか、きみの旅の話も聞かせてね。","自分の殻をやぶって、世界へ飛び出そう！"];
   const MSG=["今日も来てくれてうれしいホー！","1問でもやれば、それはもう前進だホー。","まちがえた語こそ、宝物だホー！","昨日の自分より、1マル多く！","ペンは、剣よりも強し。いっしょに行こうホー！","その一問が、その一日が、大きなマルになるホー。","つかれたら深呼吸。それから、もう1セットだホー！","覚えた単語は、世界へのきっぷだホー。","量が質を生むんだホー。今日もコツコツ！","むずかしいと感じたら、成長しているしるしだホー。","声に出して読むと、もっと覚えられるホー！","きみのマルが、ボスへの一撃になるホー！","あきらめない子が、いちばん強いホー。","不苦労（ふくろう）でいこう！苦労を楽しむんだホー。","よし、次は5問連続正解をねらおうホー！"];
   const b=document.getElementById('owlBuddy'), say=document.getElementById('owlSay');
   let last=-1, t=0;
   b.addEventListener('click',()=>{
-    let i; do{i=Math.floor(Math.random()*MSG.length)}while(i===last&&MSG.length>1); last=i;
-    say.textContent=MSG[i]; say.classList.remove('show'); void say.offsetWidth; say.classList.add('show');
+    const L=document.documentElement.dataset.skin==="world"?WORLD:MSG;
+    let i; do{i=Math.floor(Math.random()*L.length)}while(i===last&&L.length>1); last=i;
+    say.textContent=L[i]; say.classList.remove('show'); void say.offsetWidth; say.classList.add('show');
     b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
     clearTimeout(t); t=setTimeout(()=>say.classList.remove('show'),3500);
   });
