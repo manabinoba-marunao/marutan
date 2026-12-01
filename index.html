@@ -357,13 +357,21 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
   --r:22px; --rs:14px; color-scheme:light;
 }
 [data-skin="owl"] body{background:url("gift/owl_tile.webp") 0 0/140px 140px, var(--bg)}
-[data-skin="owl"] body::after{content:"";position:fixed;right:max(6px,env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));width:clamp(84px,18vw,150px);aspect-ratio:248/280;background:url("gift/owl_mascot.webp") center/contain no-repeat;pointer-events:none;z-index:30;filter:drop-shadow(0 4px 6px rgba(59,42,26,.25))}
+#owlBuddy{display:none}
+[data-skin="owl"] #owlBuddy{display:block;position:fixed;right:max(6px,env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));width:clamp(84px,18vw,150px);aspect-ratio:248/280;background:url("gift/owl_mascot.webp") center/contain no-repeat;border:0;padding:0;margin:0;cursor:pointer;z-index:30;filter:drop-shadow(0 4px 6px rgba(59,42,26,.25));-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
+[data-skin="owl"] #owlBuddy:focus-visible{outline:3px solid #1E9E55;outline-offset:4px;border-radius:12px}
+#owlBuddy.hop{animation:owlHop .5s ease}
+@keyframes owlHop{0%{transform:translateY(0) rotate(0)}30%{transform:translateY(-14px) rotate(-6deg)}60%{transform:translateY(0) rotate(4deg)}100%{transform:none}}
+#owlSay{display:none}
+[data-skin="owl"] #owlSay.show{display:block;position:fixed;right:calc(max(6px,env(safe-area-inset-right,0px)) + clamp(30px,7vw,60px));bottom:calc(14px + env(safe-area-inset-bottom,0px) + clamp(95px,20vw,170px));max-width:min(260px,70vw);background:#fff;color:#3B2A1A;border:2.5px solid #3B2A1A;border-radius:18px;padding:10px 14px;font:500 15px/1.5 var(--ja);box-shadow:0 4px 0 #F5C518;z-index:31;animation:owlPop .25s ease}
+[data-skin="owl"] #owlSay.show::after{content:"";position:absolute;right:26px;bottom:-11px;width:16px;height:16px;background:#fff;border-right:2.5px solid #3B2A1A;border-bottom:2.5px solid #3B2A1A;transform:rotate(45deg)}
+@keyframes owlPop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
+[data-skin="owl"] body.quizzing #owlBuddy,[data-skin="owl"] body.quizzing #owlSay{display:none}
 [data-skin="owl"] .panel{border:2.5px solid #3B2A1A;box-shadow:0 5px 0 #F5C518}
 [data-skin="owl"] .brand h1{font-weight:400;color:#3B2A1A;text-shadow:3px 3px 0 #F5C518}
 [data-skin="owl"] .brand h1::after{content:" 🎓";font-size:.7em}
 [data-skin="owl"] h2{font-weight:400}
 [data-skin="owl"] button.primary{box-shadow:0 4px 0 #0F6A3A}
-[data-skin="owl"] body.quizzing::after{display:none}
 
 /* 塾長と世界旅行(旅の写真をいっぱいに) */
 :root[data-skin="world"]{
@@ -16274,5 +16282,20 @@ body.quizzing .mq-jump{display:none}
   document.addEventListener("click",e=>{ if(!j.contains(e.target)) set(false); });
 })();</script>
 <script>if(JUKU){ const j=document.querySelector(".mq-jump"); if(j) j.remove(); }</script>
+<button id="owlBuddy" type="button" aria-label="フクロウくん(タッチすると応援してくれる)"></button>
+<div id="owlSay" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  const MSG=["今日も来てくれてうれしいホー！","1問でもやれば、それはもう前進だホー。","まちがえた語こそ、宝物だホー！","昨日の自分より、1マル多く！","ペンは、剣よりも強し。いっしょに行こうホー！","その一問が、その一日が、大きなマルになるホー。","つかれたら深呼吸。それから、もう1セットだホー！","覚えた単語は、世界へのきっぷだホー。","量が質を生むんだホー。今日もコツコツ！","むずかしいと感じたら、成長しているしるしだホー。","声に出して読むと、もっと覚えられるホー！","きみのマルが、ボスへの一撃になるホー！","あきらめない子が、いちばん強いホー。","不苦労（ふくろう）でいこう！苦労を楽しむんだホー。","よし、次は5問連続正解をねらおうホー！"];
+  const b=document.getElementById('owlBuddy'), say=document.getElementById('owlSay');
+  let last=-1, t=0;
+  b.addEventListener('click',()=>{
+    let i; do{i=Math.floor(Math.random()*MSG.length)}while(i===last&&MSG.length>1); last=i;
+    say.textContent=MSG[i]; say.classList.remove('show'); void say.offsetWidth; say.classList.add('show');
+    b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+    clearTimeout(t); t=setTimeout(()=>say.classList.remove('show'),3500);
+  });
+})();
+</script>
 </body>
 </html>
