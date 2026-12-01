@@ -417,8 +417,8 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
   --ja:"Zen Old Mincho", "Hiragino Mincho ProN", serif; --head:"Zen Antique", var(--ja);
   --r:10px; --rs:6px; color-scheme:dark;
 }
-[data-skin="mypic"] body{background:linear-gradient(rgba(14,11,20,.9), rgba(14,11,20,.55) 200px, rgba(14,11,20,.25) 440px), var(--mypic, none) center top/cover fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
-[data-skin="mypic"] body.quizzing{background:linear-gradient(rgba(14,11,20,.85), rgba(14,11,20,0) 150px), var(--mypic, none) center top/cover fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
+[data-skin="mypic"] body{background:linear-gradient(rgba(14,11,20,.9), rgba(14,11,20,.55) 200px, rgba(14,11,20,.25) 440px), var(--mypic, none) var(--mypic-pos, 50% 0%)/var(--mypic-size, cover) no-repeat fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
+[data-skin="mypic"] body.quizzing{background:linear-gradient(rgba(14,11,20,.85), rgba(14,11,20,0) 150px), var(--mypic, none) var(--mypic-pos, 50% 0%)/var(--mypic-size, cover) no-repeat fixed, radial-gradient(circle at 50% 0%, #3A2244, #14111C 70%) fixed, var(--bg)}
 [data-skin="mypic"] .panel{background:rgba(30,26,40,.93);border:1px solid #5A4E70;box-shadow:0 8px 24px rgba(0,0,0,.5), inset 0 0 0 1px rgba(201,195,214,.08)}
 [data-skin="mypic"] .brand h1{font-weight:400;color:#EEE8F4;text-shadow:0 0 10px rgba(179,18,58,.8)}
 [data-skin="mypic"] .brand h1::after{content:" 🖤";font-size:.6em}
@@ -429,6 +429,17 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
 .mypic-box{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px 14px;border-radius:12px;background:#1E1A28;color:#EEE8F4;border:1px solid #5A4E70}
 .mypic-box span{font-size:13px;color:#C9C3D6}
 .mypic-pick{align-self:flex-start;display:inline-block;margin-top:4px;padding:10px 16px;border-radius:999px;background:#B3123A;color:#fff;font-weight:700;cursor:pointer}
+.mypic-adj{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;width:min(420px,calc(100vw - 20px));background:rgba(20,17,28,.94);color:#EEE8F4;border:1px solid #5A4E70;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;box-shadow:0 10px 30px rgba(0,0,0,.6);font-size:14px}
+.mypic-adj b{font-size:15px}
+.mypic-adj .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mypic-adj .seg button{min-height:42px;border-radius:10px;border:1px solid #5A4E70;background:#1E1A28;color:#EEE8F4;font-weight:700}
+.mypic-adj .seg button[aria-pressed="true"]{background:#B3123A;border-color:#B3123A}
+.mypic-adj label{display:grid;grid-template-columns:5.5em 1fr;align-items:center;gap:8px}
+.mypic-adj input[type=range]{width:100%;accent-color:#B3123A;height:28px}
+.mypic-adj .row2{display:flex;gap:8px;justify-content:flex-end}
+.mypic-adj .row2 button{min-height:42px;border-radius:999px;padding:0 16px;border:1px solid #5A4E70;background:#1E1A28;color:#EEE8F4;font-weight:700}
+.mypic-adj .row2 button.ok{background:#B3123A;border-color:#B3123A}
+.mypic-pick2{align-self:flex-start;padding:9px 14px;border-radius:999px;background:#2A2238;color:#EEE8F4;border:1px solid #5A4E70;font-weight:700}
 .mypic-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;background:#1E1A28;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
 /* 📷 写真を見る(タップで問題をかくす/もどす) */
 .peekbtn{display:none;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:700;background:rgba(255,253,246,.92);border:1.5px solid var(--line);color:var(--ink);box-shadow:0 4px 12px rgba(30,42,68,.3)}
@@ -13091,6 +13102,7 @@ function applySkin(){
   if(s.id==="base") delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = s.id;
   if(s.id==="mypic"){ const d = mypicGet(); document.documentElement.style.setProperty("--mypic", d ? `url("${d}")` : "none"); }
   else document.documentElement.style.removeProperty("--mypic");
+  mypicLayout();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[s.id]);
 }
 /* 世界にひとつのきせかえ:画像は本人の端末(localStorage)にだけ保存する */
@@ -13105,9 +13117,35 @@ function mypicSet(file){
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
     let d = c.toDataURL("image/jpeg", .82); if(d.length > 1800000) d = c.toDataURL("image/jpeg", .6);
     try { localStorage.setItem(mypicKey(), d); } catch(e) { alertBox("画像が大きすぎて保存できませんでした。別の画像をえらんでね"); return; }
-    setSkin("mypic"); render(); };
+    setSkin("mypic"); const pp = mypicPos(); pp.x = 50; pp.y = im.width > im.height ? 50 : 0; pp.z = 100; pp.fit = "cover"; mypicPosSet(pp); ui.modal = null; ui.mpAdj = true; document.body.classList.add("peek"); render(); };
     im.src = fr.result; };
   fr.readAsDataURL(file);
+}
+function mypicPos(){ try { return Object.assign({ fit:"cover", x:50, y:0, z:100 }, JSON.parse(localStorage.getItem(mypicKey() + "_pos") || "{}")); } catch(e) { return { fit:"cover", x:50, y:0, z:100 }; } }
+function mypicPosSet(p){ try { localStorage.setItem(mypicKey() + "_pos", JSON.stringify(p)); } catch(e) {} }
+let MYPIC_DIM = null;   // {src, w, h}
+function mypicLayout(){
+  const root = document.documentElement, d = mypicGet();
+  if(root.dataset.skin !== "mypic" || !d){ root.style.removeProperty("--mypic-size"); root.style.removeProperty("--mypic-pos"); return; }
+  if(!MYPIC_DIM || MYPIC_DIM.src !== d){ const im = new Image(); im.onload = () => { MYPIC_DIM = { src:d, w:im.naturalWidth, h:im.naturalHeight }; mypicLayout(); }; im.src = d; return; }
+  const p = mypicPos(), vw = innerWidth, vh = innerHeight, w = MYPIC_DIM.w, h = MYPIC_DIM.h;
+  const base = p.fit === "contain" ? Math.min(vw / w, vh / h) : Math.max(vw / w, vh / h), k = base * (p.z / 100);
+  root.style.setProperty("--mypic-size", `${Math.round(w * k)}px ${Math.round(h * k)}px`);
+  root.style.setProperty("--mypic-pos", `${p.x}% ${p.y}%`);
+}
+addEventListener("resize", () => mypicLayout());
+/* 見え方の調整パネル(画面の下に出す。調整中は問題をかくして画像だけ見せる) */
+function mypicAdjPanel(){
+  let el = document.getElementById("mpAdj");
+  if(!ui.mpAdj || document.documentElement.dataset.skin !== "mypic"){ if(el) el.remove(); return; }
+  const p = mypicPos();
+  if(!el){ el = document.createElement("div"); el.id = "mpAdj"; el.className = "mypic-adj"; document.body.appendChild(el); }
+  el.innerHTML = `<b>📐 画像の見え方</b>
+    <div class="seg"><button type="button" data-act="mpfit" data-v="cover" aria-pressed="${p.fit==="cover"}">画面いっぱい</button><button type="button" data-act="mpfit" data-v="contain" aria-pressed="${p.fit==="contain"}">ぜんぶ見せる</button></div>
+    <label>横の位置<input type="range" min="0" max="100" value="${p.x}" data-act="mpr" data-k="x"></label>
+    <label>縦の位置<input type="range" min="0" max="100" value="${p.y}" data-act="mpr" data-k="y"></label>
+    <label>大きさ<input type="range" min="50" max="300" value="${p.z}" data-act="mpr" data-k="z"></label>
+    <div class="row2"><button type="button" data-act="mpreset">もとにもどす</button><button type="button" class="ok" data-act="mpdone">できた</button></div>`;
 }
 function alertBox(t){ const n = document.createElement("div"); n.className = "mypic-toast"; n.textContent = t; document.body.appendChild(n); setTimeout(() => n.remove(), 3500); }
 function setSkin(id){
@@ -13124,7 +13162,8 @@ function viewSkinSheet(){
       <span class="sw" style="background:${s.sw[0]}">${s.sw.slice(1).map(c=>`<b style="background:${c}"></b>`).join("")}</span>
       <span class="nm">${open?"":"🔒 "}${s.name}${s.id===cur?"　✓":""}</span><span class="ds">${s.ds}</span>${s.gift?`<span class="lk">${open?"🎁 ガチャ大会の景品 ✓":"🎁 ガチャ大会の景品(当たった人だけ)"}</span>`:""}${s.need?`<span class="lk">${open?`マル${s.need}こで解放 ✓`:ui.name?`マル${s.need}こで解放(あと${s.need-skinMaru()}こ)`:`マル${s.need}こで解放(名前を入れてね)`}</span>`:""}${s.only?`<span class="lk">🖤 あなただけのきせかえ</span>`:""}</button>`; }).join("")}</div>
     ${SKINS.some(s => s.only && skinOpen(s)) && ui.name ? `<div class="mypic-box"><b>🖤 世界にひとつのきせかえ</b><span>好きな画像を背景にできます。画像はこの端末の中だけに保存され、ほかの人には見えません。</span>
-      <label class="mypic-pick">🖼 ${mypicGet() ? "画像をかえる" : "画像をえらぶ"}<input type="file" accept="image/*" data-act="mypic" hidden></label></div>` : ""}
+      <label class="mypic-pick">🖼 ${mypicGet() ? "画像をかえる" : "画像をえらぶ"}<input type="file" accept="image/*" data-act="mypic" hidden></label>
+      ${mypicGet() ? `<button type="button" class="mypic-pick2" data-act="mpadj">📐 見え方を調整する(横長・縦長の写真の位置や大きさ)</button>` : ""}</div>` : ""}
   </div></div>`;
 }
 
@@ -13378,6 +13417,7 @@ function render(){
   applySkin();
   document.body.classList.toggle("quizzing", !!ui.name && ui.view==="quiz");
   peekBtn();
+  mypicAdjPanel();
   const y = scrollY;
   if(!ui.name){ app.innerHTML = viewLogin() + (ui.modal?.type==="skin"?viewSkinSheet():""); return; }
   if(ui.view==="home" && ui.modal){
@@ -15386,6 +15426,9 @@ document.addEventListener("submit", e=>{
   ui.name = v; mem.users[v] ||= {rec:{}}; mem.last = v; save();
   mqSet({kind:'guest', nickname:v}); render();
 });
+document.addEventListener("input", e=>{
+  const t = e.target; if(t.dataset && t.dataset.act==="mpr"){ const p = mypicPos(); p[t.dataset.k] = Number(t.value); mypicPosSet(p); mypicLayout(); }
+});
 document.addEventListener("change", e=>{
   const t = e.target;
   if(t.dataset.act==="mypic"){ mypicSet(t.files && t.files[0]); t.value = ""; return; }
@@ -15409,6 +15452,10 @@ document.addEventListener("click", async e=>{
   else if(a==="skinopen"){ ui.modal={type:"skin"}; render(); markSkinsSeen(); }
   else if(a==="skin"){ setSkin(b.dataset.v); render(); }
   else if(a==="closemodal"){ ui.modal=null; render(); }
+  else if(a==="mpadj"){ if(curSkin()!=="mypic") setSkin("mypic"); ui.modal=null; ui.mpAdj=true; document.body.classList.add("peek"); render(); }
+  else if(a==="mpfit"){ const p=mypicPos(); p.fit=b.dataset.v; p.z=100; mypicPosSet(p); mypicLayout(); mypicAdjPanel(); }
+  else if(a==="mpreset"){ mypicPosSet({fit:"cover",x:50,y:0,z:100}); mypicLayout(); mypicAdjPanel(); }
+  else if(a==="mpdone"){ ui.mpAdj=false; document.body.classList.remove("peek"); render(); }
   else if(a==="miss"){ ui.miss=b.dataset.v; render(); }
   else if(a==="dl"){ ui.dl=b.dataset.v; ui.dq=""; ui.dn=DEX_PAGE; render(); }
   else if(a==="dc"){ ui.dc=b.dataset.v||null; ui.dn=DEX_PAGE; render(); }
