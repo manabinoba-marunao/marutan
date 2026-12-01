@@ -16005,11 +16005,13 @@ const HATS = [
   { id:'goggles', name:'実験ゴーグル',       cond:'理科の単元を1つぜんぶマル',      rank:1, re:/^理科\// },
   { id:'wizard',  name:'魔法使いの帽子',     cond:'マル単でマルを50個あつめる',     rank:3, maru:50 },
   { id:'traveler', name:'世界の旅人の帽子',   cond:'ガチャ大会の景品(当たった人だけ)', rank:3, gift:'traveler', title:'世界の旅人' },
+  { id:'owlsuit',  name:'なりきりフクロウくん', cond:'ガチャ大会の景品(当たった人だけ)', rank:3, gift:'owlsuit', title:'フクロウくん', ti:'🦉' },
 ];
 let HAT_N = 0;
 /* 頭の上半分にぴったり沿う形(帽子の本体) */
 const HAT_DOME = (y1, dip) => `M27.4,${y1} A23,23 0 0 1 72.6,${y1} Q50,${y1 - dip} 27.4,${y1}Z`;
 function hatArt(id){
+  if (id === 'owlsuit') id = 'owl';   // なりきりフクロウくん(ガチャの景品)はフクロウくんの絵
   const u = 'h' + (++HAT_N);
   const star = (cx, cy, r, f) => { let p = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; p += `${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)} `; } return `<polygon points="${p}" fill="${f}" stroke="#7a5a08" stroke-width=".6" stroke-linejoin="round"/>`; };
   const A = {
