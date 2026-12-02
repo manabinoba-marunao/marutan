@@ -786,6 +786,7 @@ header.top.slim .who{font-size:12px;gap:6px;white-space:nowrap;overflow:hidden}
 .gp-teams li.me{box-shadow:0 0 0 2px var(--accent)}
 .gp-teams .rk{font-size:20px;text-align:center;font-weight:900}.gp-teams .nm{font-weight:800}.gp-teams .nm small{margin-left:6px;font-weight:500;color:var(--muted)}
 .gp-teams .sc b{font-size:22px;font-variant-numeric:tabular-nums}
+.gp-shown .gp-rank li,.gp-shown .gp-podium .pd{animation:none}
 .gp-podium{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:14px 0 4px}
 .gp-podium .pd{display:flex;flex-direction:column;align-items:center;gap:2px;width:min(30%,170px);animation:gp-rise .7s cubic-bezier(.2,1.3,.4,1) both}
 .gp-podium .pn{font-weight:900;font-size:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -14353,6 +14354,11 @@ function spellable(w){
   if(w && w._sp!==undefined) return w._sp;
   return w._sp = (!!w && w.subject==="英語" && !mapOf(w) && !isFormSet(w.sid) && !isOrderSet(w.sid) && !isFillSet(w.sid) && t.length<=32 && t.split(" ").length<=4 && /^[A-Za-z][A-Za-z' .-]*$/.test(t) && !/\b[AB]\b/.test(t) && !/\b(one's|someone|something|sb|sth)\b/i.test(t));
 }
+/* 読む・書く・ならべるのときは、声に出せる・書ける語だけで出題する(熟語の「A・B」入りなどが4択でまざらないように) */
+function skillOnly(words){
+  if(!(SKILLS[ui.mode] && ui.subject==="英語")) return words;
+  const sp = words.filter(spellable); return sp.length ? sp : words;
+}
 const spellNorm = s => String(s||"").normalize("NFKC").replace(/[’‘`]/g,"'").replace(/\s+/g," ").trim().toLowerCase();
 function spellCheck(){
   const q = quiz && quiz.qs[quiz.i]; if(!q || !q.spell || q.picked!==null) return;
@@ -14436,22 +14442,52 @@ const SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
    ・言い終わるのを待たず、途中の聞き取り(interim)で合っていたら、すぐ正解
    ・正解したら 0.6 秒で自動的に次の問題へ */
 let rdRec = null, rdWant = false, rdLen = 0, rdNextT = 0;
+/* Android(とくにLINEなどアプリの中のブラウザ)は音声認識がうまく動かないことがあるので、端末ごとに分けて扱う */
+const RD_UA = navigator.userAgent || "";
+const RD_ANDROID = /Android/i.test(RD_UA);
+const RD_INAPP = /\bLine\/|FBAN|FBAV|Instagram|; wv\)/i.test(RD_UA);
+let rdFails = 0, rdT0 = 0, rdGot = false;
 function rdCur(){ const q = quiz && ui.view==="quiz" && quiz.qs[quiz.i]; return q && q.read ? q : null; }
 function rdStop(){ rdWant = false; clearTimeout(rdNextT); if(rdRec){ const r = rdRec; rdRec = null; try{ r.abort(); }catch(e){} } }
 function rdMsg(txt){ const el = $("#rdmsg"); if(el) el.textContent = txt; }
+/* アプリの中のブラウザから、ふつうのブラウザ(Chrome)で開きなおすリンク */
+function rdOpenUrl(){
+  const u = new URL(location.href);
+  if(/\bLine\//i.test(RD_UA)){ u.searchParams.set("openExternalBrowser","1"); return u.toString(); }
+  if(RD_ANDROID) return `intent://${u.host}${u.pathname}${u.search}${u.hash}#Intent;scheme=https;package=com.android.chrome;end`;
+  return u.toString();
+}
+function rdNoteHtml(){
+  if(!RD_INAPP) return "";
+  return `<p class="note" style="color:var(--ng)">LINEなどアプリの中で開いていると、マイクが使えないことがあります。<a href="${esc(rdOpenUrl())}" target="_blank" rel="noopener">${RD_ANDROID?"Chrome":"ブラウザ"}で開きなおす</a></p>`;
+}
+function rdErrText(err){
+  if(err==="not-allowed" || err==="service-not-allowed") return RD_INAPP ? "このアプリの中ではマイクが使えません。下の「Chromeで開きなおす」から開いてね。" : "マイクが使えません。ブラウザの設定でマイクを「許可」にしてね。";
+  if(err==="audio-capture") return "マイクが見つかりません。ほかのアプリがマイクを使っていないか確かめてね。";
+  if(err==="network") return "音声認識にはインターネットが必要です。通信を確かめてね。";
+  if(err==="language-not-supported") return "この端末では英語の音声認識が使えません。Googleアプリ(音声入力)を最新にしてね。";
+  return "音声認識がうまく動きません。" + (RD_ANDROID ? "Chromeで開きなおすか、Googleアプリを最新にしてね。" : "ページを読みこみ直してね。");
+}
+function rdFail(err){
+  rdWant = false; rdRec = null;
+  const q = rdCur(); if(q && q.picked===null){ q.heard = ""; q.rdErr = rdErrText(err); }
+  render();
+}
 function rdListen(){
   const q = rdCur(); if(!q || q.picked!==null) return;
-  if(!SRC){ q.heard = "このブラウザでは音声認識が使えません。パソコン・Androidは Chrome、iPhone・iPadは Safari で開いてね。"; return render(); }
+  if(!SRC){ q.rdErr = "このブラウザでは音声認識が使えません。パソコン・Androidは Chrome、iPhone・iPadは Safari で開いてね。"; return render(); }
   if(rdRec){ rdStop(); return render(); }
+  q.rdErr = ""; rdFails = 0;
   rdWant = true; rdStart(); render();
 }
 function rdStart(){
   const r = new SRC();
-  r.lang = "en-US"; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
-  rdRec = r; rdLen = 0;
+  // Android の Chrome は continuous(聞きっぱなし)だと結果が重なったり、すぐ止まったりするので、1回ずつ聞いて自動でつなぎなおす
+  r.lang = "en-US"; r.continuous = !RD_ANDROID; r.interimResults = true; r.maxAlternatives = 5;
+  rdRec = r; rdLen = 0; rdT0 = Date.now(); rdGot = false;
   const q0 = rdCur(); if(q0) q0.rdFrom = 0;
   r.onresult = e => {
-    rdLen = e.results.length;
+    rdLen = e.results.length; rdGot = true; rdFails = 0;
     const q = rdCur(); if(!q || q.picked!==null) return;
     if(q.rdFrom==null) q.rdFrom = e.resultIndex;
     for(let i = Math.max(e.resultIndex, q.rdFrom); i < e.results.length; i++){
@@ -14468,11 +14504,35 @@ function rdStart(){
   };
   r.onerror = e => {
     if(rdRec!==r) return;
-    if(e.error==="not-allowed" || e.error==="service-not-allowed"){ rdWant = false; const q = rdCur(); if(q){ q.heard = "マイクが使えません。ブラウザの設定でマイクを「許可」にしてね。"; render(); } }
+    const err = e.error || "";
+    if(err==="no-speech" || err==="aborted") return;   // だまっていただけ → onend でつなぎなおす
+    r.rdErr = err;
+    if(err==="not-allowed" || err==="service-not-allowed" || err==="audio-capture" || err==="language-not-supported") rdFail(err);
   };
   // しばらく黙っていると認識が止まるので、読んでいる間は自動でつなぎなおす
-  r.onend = () => { if(rdRec!==r) return; rdRec = null; if(rdWant && rdCur()){ try{ rdStart(); }catch(err){ rdWant = false; render(); } } else { rdWant = false; render(); } };
+  //  ただし、何も聞きとれないまま すぐ止まるのが続くときは、つなぎなおしをやめて理由を出す(Androidで空回りしないように)
+  r.onend = () => {
+    if(rdRec!==r) return; rdRec = null;
+    if(!rdWant || !rdCur()){ rdWant = false; return render(); }
+    if(!rdGot && Date.now() - rdT0 < 1500){ if(++rdFails >= 4) return rdFail(r.rdErr || "network"); }
+    else if(rdGot) rdFails = 0;
+    setTimeout(()=>{ if(rdWant && !rdRec && rdCur()){ try{ rdStart(); }catch(err){ rdFail("start"); } } }, RD_ANDROID ? 250 : 0);
+  };
   try{ r.start(); }catch(err){ rdRec = null; rdWant = false; }
+}
+/* GPの待ち時間に、マイクが使えるかためす(押したときに許可を出しておくと、スタートと同時にマイクがオンになる) */
+const RDT = {state:"", text:""};
+function rdTest(){
+  if(!SRC){ RDT.state = "ng"; RDT.text = "このブラウザでは音声認識が使えません。" + (RD_ANDROID ? "Chrome" : "Safari") + "で開いてね。"; return render(); }
+  try{
+    const r = new SRC(); r.lang = "en-US"; r.interimResults = true; r.continuous = false;
+    RDT.state = "on"; RDT.text = "「hello」と言ってみてね"; render();
+    let ok = false;
+    r.onresult = e => { const t = e.results[e.results.length-1][0].transcript; if(t.trim()){ ok = true; RDT.state = "ok"; RDT.text = `OK!「${t.trim()}」と聞こえたよ。このまま待ってね`; render(); try{ r.stop(); }catch(x){} } };
+    r.onerror = e => { if(e.error==="no-speech" || e.error==="aborted") return; RDT.state = "ng"; RDT.text = rdErrText(e.error); render(); };
+    r.onend = () => { if(!ok && RDT.state==="on"){ RDT.state = ""; RDT.text = "聞こえませんでした。もう一度ためしてね"; render(); } };
+    r.start();
+  }catch(e){ RDT.state = "ng"; RDT.text = rdErrText("start"); render(); }
 }
 function rdHit(q){
   judge(q, true, 0);
@@ -14517,15 +14577,16 @@ function viewReadQuiz(q, n){
       ${em}<div class="rdword">${esc(t)}</div>
       ${q.w.pos?`<span class="pos">${esc(posName(q.w.pos))}</span>`:""}
       <button class="rdmic ${on?"on":""}" data-act="rdmic">${on?"🎙️ 聞いてるよ(押すと止まる)":"🎤 押して読む"}</button>
-      <p class="rdmsg" id="rdmsg">${q.heard?`「${esc(q.heard)}」に聞こえたよ。${left<3?`あと${left}回`:""}`:on?"どうぞ！ 単語を読もう":`一度押せば、つぎの問題も聞きっぱなし`}</p>
+      <p class="rdmsg" id="rdmsg">${q.rdErr&&!on?`<span style="color:var(--ng)">${esc(q.rdErr)}</span>`:q.heard?`「${esc(q.heard)}」に聞こえたよ。${left<3?`あと${left}回`:""}`:on?"どうぞ！ 単語を読もう":`一度押せば、つぎの問題も聞きっぱなし`}</p>
     </div>
+    ${q.rdErr&&!on?rdNoteHtml():""}
     <p class="kbd"><button class="link" data-act="rdpass">わからない(答えを見る)</button>　<button class="link" data-act="quit">やめる</button></p>`;
 }
 function skillRowHtml(){
   return `<div><p class="label">書く・読む(4択とは別にマルがつく)</p><div class="seg">
       ${SKILL_ROW.map(([v,l])=>`<button aria-pressed="${ui.mode===v}" data-act="mode" data-v="${v}">${l}</button>`).join("")}
     </div>${ui.mode==="spell"?`<div class="seg" style="margin-top:6px"><span class="note" style="align-self:center">ヒント:</span><button aria-pressed="${ui.spellHint!==false}" data-act="shint" data-v="on">あり(最初の文字・文字数)</button><button aria-pressed="${ui.spellHint===false}" data-act="shint" data-v="off">なし(上級)</button></div>`:""}
-    ${ui.mode==="read"&&!SRC?`<p class="note" style="color:var(--ng)">このブラウザでは「読む」が使えません。Chrome(iPhoneは Safari)で開いてね。</p>`:""}</div>`;
+    ${ui.mode==="read"&&!SRC?`<p class="note" style="color:var(--ng)">このブラウザでは「読む」が使えません。Chrome(iPhoneは Safari)で開いてね。</p>`:""}${ui.mode==="read"?rdNoteHtml():""}</div>`;
 }
 function answerBlank(v){
   const q = quiz.qs[quiz.i]; if(!q || q.kind!=="blank" || q.picked!==null) return;
@@ -14561,6 +14622,7 @@ function makeQuestion(w){
 
 function startQuiz(words, label, limit=ui.limit){
   stopTimer();
+  words = skillOnly(words);
   let list = shuffle(words);
   const timed = limit.startsWith("t");
   if(limit.startsWith("n")){ const n=+limit.slice(1); if(list.length>n) list=list.slice(0,n); }
@@ -15045,7 +15107,7 @@ function gpWhistle(){ gpTone(2600, 0, .16, .16, "sine", 90); gpTone(2600, .22, .
 function gpBeep(last){ gpTone(last ? 1320 : 880, 0, last ? .45 : .14, .12, "square"); }
 
 /* ---- 部屋に入る・作る ---- */
-function gpReset(){ clearInterval(GPX.timer); GPX.timer = null; Object.assign(GPX, {code:"", host:"", pid:"", room:null, err:"", final:null, whistled:false, phase:"", sig:""}); }
+function gpReset(){ clearInterval(GPX.timer); GPX.timer = null; Object.assign(GPX, {code:"", host:"", pid:"", room:null, err:"", final:null, whistled:false, phase:"", sig:"", shown:false, inflight:false}); }
 function gpPoll(ms){ clearInterval(GPX.timer); GPX.timer = setInterval(gpRefresh, ms); }
 async function gpCreate(){
   if(GPX.busy) return; gpAudio();
@@ -15072,9 +15134,12 @@ async function gpJoin(){
   if(!j.ok){ GPX.err = ({noroom:"その部屋は見つかりません。番号を確かめてね", started:"もう始まっています。次の回に参加してね", full:"満員です", net:"通信できませんでした。もう一度ためしてね"})[j.error] || "参加できませんでした"; return render(); }
   GPX.code = code; GPX.pid = j.pid; GPX.room = j.room; GPX.phase = "lobby"; ui.view = "gp"; render(); gpPoll(2000);
 }
+/* 全員の最後の点数がとどいたか(とどいたら、決まった秒数を待たずにすぐ結果発表へ) */
+function gpAllIn(R){ const ps = (R && R.players) || []; return !!R && R.endAt > 0 && gpNow() > R.endAt - 500 && ps.length > 0 && ps.every(p=>p.done || p.n===0); }
 async function gpRefresh(){
-  if(!GPX.code) return;
-  const j = await gpApi("gpState", {code:GPX.code});
+  if(!GPX.code || GPX.inflight) return;   // 前の問い合わせの返事を待っている間は、重ねて送らない(10人以上で同時に問い合わせると、GASが詰まって遅くなるため)
+  GPX.inflight = true;
+  let j; try{ j = await gpApi("gpState", {code:GPX.code}); } finally { GPX.inflight = false; }
   if(!j.ok){ if(j.error==="noroom"){ GPX.err = "部屋がなくなりました"; clearInterval(GPX.timer); render(); } return; }
   const sig = JSON.stringify(j.room.players) + j.room.status + JSON.stringify(j.room.awards||null);
   const same = sig === GPX.sig; GPX.sig = sig;
@@ -15085,11 +15150,11 @@ async function gpRefresh(){
     return;
   }
   if(GPX.phase==="lobby" && R.status==="run"){ gpBegin(); return; }
-  if(GPX.phase==="wait" && (R.status==="done" || gpNow() > R.endAt + 6000)){ GPX.phase = "ranking"; }
+  if(GPX.phase==="wait" && (R.status==="done" || gpAllIn(R) || gpNow() > R.endAt + 6000)){ GPX.phase = "ranking"; }
   if(GPX.phase==="ranking"){ if(R.awards || gpNow() > R.endAt + 45000){ clearInterval(GPX.timer); GPX.timer = null; } gpPayBonus(); }
   if(GPX.phase==="host" && (R.status==="done" || (R.status==="run" && gpNow() > R.endAt))){
     if(!GPX.whistled && R.status==="run"){ GPX.whistled = true; gpWhistle(); }
-    if(gpNow() > R.endAt + 6000 || R.status==="done"){ GPX.phase = "hostRank"; gpPoll(3000); }
+    if(gpNow() > R.endAt + 6000 || R.status==="done" || gpAllIn(R)){ GPX.phase = "hostRank"; gpPoll(1500); }
   }
   // 先生の結果発表は、全員の最後の点数がそろって記録されるまで読み直す
   if(GPX.phase==="hostRank" && (R.awards || gpNow() > R.endAt + 60000)){ clearInterval(GPX.timer); GPX.timer = null; }
@@ -15098,7 +15163,7 @@ async function gpRefresh(){
   if(ui.view==="gp") render();
 }
 async function gpStart(){ if(GPX.busy) return; GPX.busy = true; render(); const j = await gpApi("gpStart", {code:GPX.code, host:GPX.host}); GPX.busy = false; if(j.ok) GPX.room = j.room; render(); gpHostTick(); }
-async function gpEnd(){ const j = await gpApi("gpEnd", {code:GPX.code, host:GPX.host}); if(j.ok) GPX.room = j.room; GPX.whistled = true; gpWhistle(); GPX.phase = "hostRank"; render(); gpPoll(4000); }
+async function gpEnd(){ const j = await gpApi("gpEnd", {code:GPX.code, host:GPX.host}); if(j.ok) GPX.room = j.room; GPX.whistled = true; gpWhistle(); GPX.phase = "hostRank"; render(); gpPoll(1500); }
 /* 先生の画面:カウントダウンと残り時間を毎秒書きかえる */
 function gpHostTick(){
   clearInterval(gpHostTick.t);
@@ -15143,7 +15208,7 @@ function gpBegin(){
 function gpGo(words){
   const R = GPX.room, keepMode = ui.mode, keepSubj = ui.subject, dir = gpDir(R);
   ui.mode = dir;
-  if(SKILLS[dir]) ui.subject = "英語";   // 読む・書く・ならべるは英単語で出す(英語以外の語は4択になる)
+  if(SKILLS[dir]){ ui.subject = "英語"; words = skillOnly(words); }   // 読む・書く・ならべるは、声に出せる・書ける英単語だけで出す
   let qs;
   const build = () => { const out = []; while(out.length < 400){ out.push(...shuffle(words).map(makeQuestion)); if(!words.length) break; } return out; };
   try{ qs = R.mode==="same" ? gpWithSeed(R.seed, build) : build(); } finally { ui.mode = keepMode; ui.subject = keepSubj; }
@@ -15172,7 +15237,7 @@ function gpFinish(){
   gpSend(true); gpWhistle();
   GPX.phase = "wait"; ui.view = "gp"; render();
   setTimeout(()=>gpSend(true), 1500);
-  gpPoll(2000);
+  gpPoll(1500);
 }
 /* トップ3のボーナス:やりきリストのボスへのマルナダメージ(1日の上限とは別枠・1日2回まで。数えるのはGAS) */
 function gpMyAward(){ const R = GPX.room; return R && Array.isArray(R.awards) ? R.awards.find(a=>a.pid===GPX.pid) : null; }
@@ -15298,15 +15363,24 @@ function viewGP(){
         <p class="note">順位は終わってからのお楽しみ！</p>
         <button data-act="gpend" style="margin-top:10px">ここで終了する</button></div>`;
     }
+  } else if(GPX.phase==="hostRank" && !(GPX.shown || R.awards || gpAllIn(R) || gpNow() > R.endAt + 8000)){
+    // 全員の最後の点数がそろうまでは「集計中」。そろったら1回だけ順位をドーンと出す
+    const got = ps.filter(p=>p.done || p.n===0).length;
+    body = `<div class="gp-stage"><div class="gp-title">終了！</div>${info}
+      <p class="gp-wait">みんなの結果を集計中…</p><p class="note">結果がとどいた人 ${got}/${ps.length}人</p></div>`;
   } else if(GPX.phase==="hostRank"){
-    const list = gpRanked();
-    body = `<div class="gp-stage"><div class="gp-title">🏆 結果発表 🏆</div>${info}
+    const list = gpRanked(), first = !GPX.shown; GPX.shown = true;
+    body = `<div class="gp-stage ${first?"":"gp-shown"}"><div class="gp-title">🏆 結果発表 🏆</div>${info}
       ${gpTeamBox(list)}${gpPodium(list)}${gpRankList(list, {big:true, reveal:true})}
       <div style="display:flex;gap:8px;justify-content:center;margin-top:14px"><button class="primary" data-act="gpagain">同じ設定でもう1回</button><button data-act="gpleave">閉じる</button></div></div>`;
   } else if(GPX.phase==="lobby"){
     const need = R.mode==="free" && !ui.selected.size;
     body = `<div class="gp-stage"><p class="gp-lead">部屋 <b>${esc(GPX.code)}</b> に参加中</p>
       <div class="gp-wait">先生がスタートするまで待ってね</div>${info}
+      ${gpDir(R)==="read"?`<div style="margin-top:12px"><p class="gp-lead">🎤 声に出して読む回です</p>
+        <button data-act="rdtest" ${RDT.state==="on"?"disabled":""}>${RDT.state==="on"?"🎙️ 聞いてるよ…":"🎤 マイクをためす"}</button>
+        ${RDT.text?`<p class="note" style="${RDT.state==="ng"?"color:var(--ng)":""}">${esc(RDT.text)}</p>`:`<p class="note">スタート前に一度ためしておくと安心です</p>`}
+        ${RD_INAPP||RDT.state==="ng"?rdNoteHtml()||(RD_ANDROID?`<p class="note"><a href="${esc(rdOpenUrl())}">Chromeで開きなおす</a></p>`:""):""}</div>`:""}
       ${need?`<p class="gp-err">「それぞれ別の問題」の回です。いったん「ぬける」→「セットを選ぶ」でセットを選んでから、もう一度参加してね</p>`:""}
       ${GPX.err?`<p class="gp-err">${esc(GPX.err)}</p>`:""}
       <p class="label" style="margin-top:14px">参加している人(${ps.length}人)</p>${names}</div>`;
@@ -15319,8 +15393,8 @@ function viewGP(){
       <p class="note">${F.ok}/${F.n}問正解(${F.n?Math.round(F.ok/F.n*100):0}%)</p>
       <p class="gp-wait">みんなの結果を集計中…</p></div>`;
   } else if(GPX.phase==="ranking"){
-    const list = gpRanked(), mi = list.findIndex(p=>p.pid===GPX.pid);
-    body = `<div class="gp-stage"><div class="gp-title">🏆 結果発表 🏆</div>
+    const list = gpRanked(), mi = list.findIndex(p=>p.pid===GPX.pid), first = !GPX.shown; GPX.shown = true;
+    body = `<div class="gp-stage ${first?"":"gp-shown"}"><div class="gp-title">🏆 結果発表 🏆</div>
       ${mi>=0?`<p class="gp-lead">あなたは <b class="gp-myrank">${mi+1}位</b>(${list.length}人中)</p>`:""}
       ${(()=>{ const a = gpMyAward(); return a && a.status==="ok" && !JUKU ? `<p class="gp-lead">🔮 トップ3ボーナス!やりきリストのボスに <b>${a.dmg}</b> のマルナダメージ!</p>` : a && a.status==="today" ? `<p class="note">トップ3ボーナスは1日2回までです(今日はもうもらったよ)</p>` : ""; })()}
       ${gpTeamBox(list)}${gpPodium(list)}${gpRankList(list, {reveal:true})}
@@ -15486,6 +15560,7 @@ document.addEventListener("click", async e=>{
   else if(a==="untile"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.tl && q.picked===null){ q.placed.pop(); render(); } }
   else if(a==="tclr"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.tl && q.picked===null){ q.placed = []; render(); } }
   else if(a==="rdmic"){ rdListen(); }
+  else if(a==="rdtest"){ rdTest(); }
   else if(a==="rdpass"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.read && q.picked===null){ judge(q, false, 0); } }
   else if(a==="fmode"){ ui.fmode=b.dataset.v; render(); }
   else if(a==="limit"){ ui.limit=b.dataset.v; render(); }

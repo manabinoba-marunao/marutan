@@ -399,12 +399,17 @@ function gpScores_(r){
 }
 function gpState(p){
   let r = gpGet_(String(p.code || "")); if(!r) return {ok: false, error: "noroom"};
-  if(r.status === "run" && Date.now() > r.endAt + 5000) r.status = "done";
+  let ps = gpScores_(r);
+  const allIn = ps.length > 0 && ps.every(x => x.done || x.n === 0);
+  if(r.status === "run" && (Date.now() > r.endAt + 5000 || (allIn && Date.now() > r.endAt))) r.status = "done";
   // 終わったら1回だけ、結果を記録して、トップ3のボーナス(やりきリストのボスへのダメージ)を決める
   //  全員の最後の点数が届くまで待つ(先生が途中で終了したときも、生徒の画面が止まって点数を送るまで少しかかる)
-  let ps = gpScores_(r);
-  if(r.status === "done" && !r.awards && (ps.every(x => x.done || x.n === 0) && Date.now() > r.endAt + 3000 || Date.now() > r.endAt + 15000)){
-    try{ r = gpAward_(r.code) || r; ps = gpScores_(r); }catch(err){ console.error(err); }
+  //  記録するのは、そのとき最初に問い合わせた1台だけ。ほかの端末は待たずに今の状態を返す(大人数で詰まらないように)
+  if(r.status === "done" && !r.awards && (allIn && Date.now() > r.endAt + 1000 || Date.now() > r.endAt + 12000)){
+    const lock = LockService.getScriptLock();
+    if(lock.tryLock(0)){
+      try{ r = gpAwardIn_(r.code) || r; ps = gpScores_(r); }catch(err){ console.error(err); } finally { lock.releaseLock(); }
+    }
   }
   const room = gpPub_(r);
   room.players = ps;
@@ -419,8 +424,9 @@ function gpBonusSheet_(){
   if(!sh){ sh = ss.insertSheet(GP_BONUS_SH); sh.appendRow(["日付", "やりきリストID", "名前", "順位", "ダメージ", "部屋", "日時"]); sh.setFrozenRows(1); sh.getRange("A:B").setNumberFormat("@"); }
   return sh;
 }
-function gpAward_(code){
-  return gpLock_(() => {
+function gpAward_(code){ return gpLock_(() => gpAwardIn_(code)); }
+function gpAwardIn_(code){
+  {
     const r = gpGet_(code); if(!r) return null;
     if(r.awards) return r;
     const all = gpScores_(r).sort((a, b) => b.score - a.score || b.ok - a.ok || a.n - b.n);
@@ -429,14 +435,18 @@ function gpAward_(code){
     const ranked = all.filter(x => x.score > 0 && yidOf(x.pid)).slice(0, 3);
     const day = Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy-MM-dd");
     const sh = gpBonusSheet_(); const n = sh.getLastRow();
-    const given = n > 1 ? sh.getRange(2, 1, n - 1, 2).getValues().filter(v => String(v[0]) === day).map(v => String(v[1])) : [];
+    // 今日の分だけ見ればよいので、最後の300行だけ読む(シートが長くなっても遅くならないように)
+    const from = Math.max(2, n - 299);
+    const given = n > 1 ? sh.getRange(from, 1, n - from + 1, 2).getValues().filter(v => String(v[0]) === day).map(v => String(v[1])) : [];
+    const add = [];
     r.awards = ranked.map((x, i) => {
       const yid = yidOf(x.pid);
       const a = {pid: x.pid, rank: i + 1, dmg: GP_BONUS_DMG[i], status: "ok"};
       if(given.filter(g => g === yid).length >= GP_BONUS_PER_DAY) a.status = "today";
-      else { sh.appendRow([day, yid, x.name, i + 1, GP_BONUS_DMG[i], r.code, new Date()]); given.push(yid); }
+      else { add.push([day, yid, x.name, i + 1, GP_BONUS_DMG[i], r.code, new Date()]); given.push(yid); }
       return a;
     });
+    if(add.length) sh.getRange(n + 1, 1, add.length, add[0].length).setValues(add);
     // あとで見返せるように、結果をシート「GP結果」に残す
     try{
       const hs = gpHistSheet_(), at = new Date(), aw = {}; r.awards.forEach(a => aw[a.pid] = a);
@@ -446,7 +456,7 @@ function gpAward_(code){
     }catch(err){ console.error(err); }
     gpPut_(r);
     return r;
-  });
+  }
 }
 
 function gpStart(p){
