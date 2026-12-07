@@ -323,7 +323,7 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
   radial-gradient(circle at 96% 14%, #18C8FF44 0 150px, transparent 151px),
   radial-gradient(circle at 4% 70%, #7CE57744 0 130px, transparent 131px),
   radial-gradient(circle at 92% 92%, #FF5DA244 0 160px, transparent 161px), var(--bg);background-attachment:fixed}
-[data-skin="color"] .panel{border-width:2px;box-shadow:6px 6px 0 #18C8FF;position:relative;overflow:hidden}
+[data-skin="color"] .panel{border-width:2px;box-shadow:6px 6px 0 #18C8FF;position:relative;overflow:hidden;overflow:clip}
 [data-skin="color"] .panel::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#FF3D7F,#FFB000,#FFE234,#7CE577,#18C8FF,#8B5CF6)}
 [data-skin="color"] .brand h1{background:linear-gradient(90deg,#FF3D7F,#FF8A00,#00B37E,#1E88E5,#8B5CF6);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:400}
 [data-skin="color"] h2{font-weight:400}
@@ -376,19 +376,22 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
   --r:22px; --rs:14px; color-scheme:light;
 }
 [data-skin="owl"] body{background:url("gift/owl_tile.webp") 0 0/140px 140px, var(--bg)}
-#owlBuddy{display:none}
-[data-skin="owl"] #owlBuddy{display:block;position:fixed;right:max(6px,env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));width:clamp(84px,18vw,150px);aspect-ratio:248/280;background:url("gift/owl_mascot.webp") center/contain no-repeat;border:0;padding:0;margin:0;cursor:pointer;z-index:30;filter:drop-shadow(0 4px 6px rgba(59,42,26,.25));-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
+#owlBuddy{display:none;touch-action:none}
+#owlBuddy.moved{right:auto!important;bottom:auto!important}
+#owlSay.moved{right:auto!important;bottom:auto!important}
+#owlBuddy.dragging{cursor:grabbing;opacity:.85}
+[data-skin="owl"] #owlBuddy{display:block;position:fixed;right:max(6px,env(safe-area-inset-right,0px));bottom:calc(136px + env(safe-area-inset-bottom,0px));width:clamp(72px,16vw,130px);aspect-ratio:248/280;background:url("gift/owl_mascot.webp") center/contain no-repeat;border:0;padding:0;margin:0;cursor:pointer;z-index:30;filter:drop-shadow(0 4px 6px rgba(59,42,26,.25));-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
 [data-skin="owl"] #owlBuddy:focus-visible{outline:3px solid #1E9E55;outline-offset:4px;border-radius:12px}
 #owlBuddy.hop{animation:owlHop .5s ease}
 @keyframes owlHop{0%{transform:translateY(0) rotate(0)}30%{transform:translateY(-14px) rotate(-6deg)}60%{transform:translateY(0) rotate(4deg)}100%{transform:none}}
 #owlSay{display:none}
-[data-skin="owl"] #owlSay.show{display:block;position:fixed;right:calc(max(6px,env(safe-area-inset-right,0px)) + clamp(30px,7vw,60px));bottom:calc(14px + env(safe-area-inset-bottom,0px) + clamp(95px,20vw,170px));max-width:min(260px,70vw);background:#fff;color:#3B2A1A;border:2.5px solid #3B2A1A;border-radius:18px;padding:10px 14px;font:500 15px/1.5 var(--ja);box-shadow:0 4px 0 #F5C518;z-index:31;animation:owlPop .25s ease}
+[data-skin="owl"] #owlSay.show{display:block;position:fixed;right:calc(max(6px,env(safe-area-inset-right,0px)) + clamp(30px,7vw,60px));bottom:calc(144px + env(safe-area-inset-bottom,0px) + clamp(85px,18vw,150px));max-width:min(260px,70vw);background:#fff;color:#3B2A1A;border:2.5px solid #3B2A1A;border-radius:18px;padding:10px 14px;font:500 15px/1.5 var(--ja);box-shadow:0 4px 0 #F5C518;z-index:31;animation:owlPop .25s ease}
 [data-skin="owl"] #owlSay.show::after{content:"";position:absolute;right:26px;bottom:-11px;width:16px;height:16px;background:#fff;border-right:2.5px solid #3B2A1A;border-bottom:2.5px solid #3B2A1A;transform:rotate(45deg)}
 @keyframes owlPop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
 [data-skin="owl"] body.quizzing #owlBuddy,[data-skin="owl"] body.quizzing #owlSay{display:none}
-[data-skin="world"] #owlBuddy{display:block;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px));width:clamp(78px,19vw,130px);aspect-ratio:360/498;box-sizing:content-box;background:url("gift/jukucho_front.webp") center/cover no-repeat;border:5px solid #FFFDF6;border-bottom-width:14px;border-radius:3px;padding:0;margin:0;cursor:pointer;z-index:30;box-shadow:0 6px 14px rgba(30,42,68,.35);transform:rotate(-4deg);-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
+[data-skin="world"] #owlBuddy{display:block;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(192px + env(safe-area-inset-bottom,0px));width:clamp(64px,15vw,110px);aspect-ratio:360/498;box-sizing:content-box;background:url("gift/jukucho_front.webp") center/cover no-repeat;border:5px solid #FFFDF6;border-bottom-width:14px;border-radius:3px;padding:0;margin:0;cursor:pointer;z-index:30;box-shadow:0 6px 14px rgba(30,42,68,.35);transform:rotate(-4deg);-webkit-tap-highlight-color:transparent;transform-origin:50% 90%}
 [data-skin="world"] #owlBuddy:focus-visible{outline:3px solid #1F5FA8;outline-offset:4px}
-[data-skin="world"] #owlSay.show{display:block;position:fixed;right:calc(max(12px,env(safe-area-inset-right,0px)) + clamp(20px,5vw,40px));bottom:calc(106px + env(safe-area-inset-bottom,0px) + clamp(110px,27vw,185px));max-width:min(270px,72vw);background:#FFFDF6;color:#1E2A44;border:2px solid #1F5FA8;border-radius:16px;padding:10px 14px;font:500 15px/1.55 var(--ja);box-shadow:0 4px 0 #C8102E;z-index:31;animation:owlPop .25s ease}
+[data-skin="world"] #owlSay.show{display:block;position:fixed;right:calc(max(12px,env(safe-area-inset-right,0px)) + clamp(20px,5vw,40px));bottom:calc(206px + env(safe-area-inset-bottom,0px) + clamp(95px,22vw,160px));max-width:min(270px,72vw);background:#FFFDF6;color:#1E2A44;border:2px solid #1F5FA8;border-radius:16px;padding:10px 14px;font:500 15px/1.55 var(--ja);box-shadow:0 4px 0 #C8102E;z-index:31;animation:owlPop .25s ease}
 [data-skin="world"] #owlSay.show::after{content:"";position:absolute;right:30px;bottom:-10px;width:15px;height:15px;background:#FFFDF6;border-right:2px solid #1F5FA8;border-bottom:2px solid #1F5FA8;transform:rotate(45deg)}
 [data-skin="world"] body.quizzing #owlBuddy,[data-skin="world"] body.quizzing #owlSay{display:none}
 [data-skin="owl"] .panel{border:2.5px solid #3B2A1A;box-shadow:0 5px 0 #F5C518}
@@ -408,7 +411,7 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
 }
 [data-skin="world"] body{background:linear-gradient(rgba(244,238,220,.92), rgba(244,238,220,.55) 190px, rgba(244,238,220,.18) 420px), url("gift/world_tall.jpg") center top/cover fixed, var(--bg)}
 @media (min-aspect-ratio: 1/1){ [data-skin="world"] body{background:linear-gradient(rgba(244,238,220,.92), rgba(244,238,220,.55) 190px, rgba(244,238,220,.18) 420px), url("gift/world_wide.jpg") center/cover fixed, var(--bg)} }
-[data-skin="world"] .panel{background:rgba(255,253,246,.96);border:1.5px solid var(--line);box-shadow:0 8px 22px rgba(30,42,68,.28);position:relative;overflow:hidden}
+[data-skin="world"] .panel{background:rgba(255,253,246,.96);border:1.5px solid var(--line);box-shadow:0 8px 22px rgba(30,42,68,.28);position:relative;overflow:hidden;overflow:clip}
 [data-skin="world"] .panel::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:repeating-linear-gradient(90deg,#C8102E 0 14px,#FFFDF6 14px 20px,#1F5FA8 20px 34px,#FFFDF6 34px 40px)}
 [data-skin="world"] .brand h1{font-weight:400;color:var(--accent)}
 [data-skin="world"] .brand h1::after{content:" ✈️";font-size:.7em}
@@ -461,7 +464,7 @@ button,.set,.choice,.stat3,input[type=text],textarea{border-radius:var(--rs)}
 .mypic-pick2{align-self:flex-start;padding:9px 14px;border-radius:999px;background:#2A2238;color:#EEE8F4;border:1px solid #5A4E70;font-weight:700}
 .mypic-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99;background:#1E1A28;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px}
 /* 📷 写真を見る(タップで問題をかくす/もどす) */
-.peekbtn{display:none;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:700;background:rgba(255,253,246,.92);border:1.5px solid var(--line);color:var(--ink);box-shadow:0 4px 12px rgba(30,42,68,.3)}
+.peekbtn{display:none;position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:700;background:rgba(255,253,246,.92);border:1.5px solid var(--line);color:var(--ink);box-shadow:0 4px 12px rgba(30,42,68,.3)}
 [data-skin="world"] .peekbtn{display:block}
 body.peek #app{opacity:0;pointer-events:none}
 #app{transition:opacity .25s}
@@ -12662,7 +12665,7 @@ function mathOpts(sel, act="mstart"){ return `<div class="opts">
       <div><p class="label">問題数</p><div class="seg">${[["n10","10問"],["n20","20問"]].map(([v,l])=>`<button aria-pressed="${ui.mlimit===v}" data-act="mlimit" data-v="${v}">${l}</button>`).join("")}</div></div>
       <div><p class="label">時間チャレンジ</p><div class="seg">${[["t60","1分"],["t180","3分"],["t300","5分"]].map(([v,l])=>`<button aria-pressed="${ui.mlimit===v}" data-act="mlimit" data-v="${v}">${l}</button>`).join("")}</div></div>
     </div>
-    <div class="startbar"><span class="sum">${sel?esc(sel.t):"問題を選んでください"}</span><button class="primary" data-act="${act}" ${sel?"":"disabled"}>スタート</button></div>`; }
+    <div class="startbar ${sel?"stick":""}"><span class="sum">${sel?esc(sel.t):"問題を選んでください"}</span><button class="primary" data-act="${act}" ${sel?"":"disabled"}>スタート</button></div>`; }
 function viewKimatsuHome(){
   const [g, sch] = kimSchool(), k = kimUser();
   let h = `<div><p class="label">学年</p><div class="filters">${Object.keys(KIM).map(x=>`<button class="chip big" aria-pressed="${g===x}" data-act="kgrade" data-v="${x}">${x}</button>`).join("")}</div></div>`;
@@ -12699,7 +12702,7 @@ function viewMathHome(){
       <div><p class="label">問題数</p><div class="seg">${[["n10","10問"],["n20","20問"]].map(([v,l])=>`<button aria-pressed="${ui.mlimit===v}" data-act="mlimit" data-v="${v}">${l}</button>`).join("")}</div></div>
       <div><p class="label">時間チャレンジ</p><div class="seg">${[["t60","1分"],["t180","3分"],["t300","5分"]].map(([v,l])=>`<button aria-pressed="${ui.mlimit===v}" data-act="mlimit" data-v="${v}">${l}</button>`).join("")}</div></div>
     </div>
-    <div class="startbar"><span class="sum">${sel?esc(sel.t):"ドリルを選んでください"}</span><button class="primary" data-act="mstart" ${sel?"":"disabled"}>スタート</button></div>`;
+    <div class="startbar ${sel?"stick":""}"><span class="sum">${sel?esc(sel.t):"ドリルを選んでください"}</span><button class="primary" data-act="mstart" ${sel?"":"disabled"}>スタート</button></div>`;
 }
 function makeMathQ(d){ if(d.say) return makeSayQ(d); const [q,a,hint,ch,ex] = d.f(); return {math:true, d, q, a:String(a), hint, ch: ch ? shuf(ch) : null, ex, input:"", picked:null}; }
 function startKim(ids, limit=ui.mlimit){
@@ -13936,7 +13939,7 @@ function viewHome(){
         </div></div>
       </div>
       <div class="startbar ${ui.selected.size?"stick":""}">
-        <span class="sum">${ui.selected.size?`${ui.selected.size}セット・${selWords.length}${selSids.every(isOrderSet)?"文":selSids.every(isFillSet)?"問":S.unit}から出題`:"セットを選んでください"}</span>
+        <span class="sum">${ui.selected.size?`${ui.selected.size}セット・${selWords.length}${selSids.every(isOrderSet)?"文":selSids.every(isFillSet)?"問":S.unit}から出題<br><button class="link" data-act="toopts">${esc(({n10:"10問",n20:"20問",all:"ぜんぶ",t180:"3分",t300:"5分",t600:"10分"})[ui.limit]||"")}・出し方を変える ↓</button>`:"セットを選んでください"}</span>
         <button data-act="start" data-only="due" ${selDue.length?"":"disabled"}>まちがえた語だけ（${selDue.length}）</button>
         <button class="primary" data-act="start" ${selWords.length?"":"disabled"}>テスト開始</button>
       </div>`}`}
@@ -13973,7 +13976,7 @@ function viewHome(){
           ${[["n10","10問"],["n20","20問"],["all","ぜんぶ"]].map(([v,l])=>`<button aria-pressed="${ui.limit===v}" data-act="limit" data-v="${v}">${l}</button>`).join("")}
         </div></div>
       </div>
-      <div class="startbar">
+      <div class="startbar stick">
         <button data-act="start" data-only="dueAll" ${dueAll.length?"":"disabled"}>要復習だけテスト（${dueAll.length}）</button>
         <button class="primary" data-act="start" data-only="missAll">まちがえた語ぜんぶでテスト（${missed.length}）</button>
       </div>`
@@ -15932,6 +15935,7 @@ document.addEventListener("click", async e=>{
   else if(a==="rdpass"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.read && q.picked===null){ judge(q, false, 0); } }
   else if(a==="fmode"){ ui.fmode=b.dataset.v; render(); }
   else if(a==="limit"){ ui.limit=b.dataset.v; render(); }
+  else if(a==="toopts"){ const o = document.querySelector(".opts"); if(o) o.scrollIntoView({behavior:"smooth", block:"start"}); }
   else if(a==="srsgo"){ const ws = srsDueWords(); if(ws.length){ if(SKILLS[ui.mode] || !["en2ja","ja2en","mix"].includes(ui.mode)) ui.mode = "en2ja"; startQuiz(ws, "🔁 今日の復習", ws.length>20 ? "n20" : "all"); } }
   else if(a==="start"){
     const only=b.dataset.only;
@@ -16854,10 +16858,29 @@ body.quizzing .mq-jump{display:none}
   const MSG=["今日も来てくれてうれしいホー！","1問でもやれば、それはもう前進だホー。","まちがえた語こそ、宝物だホー！","昨日の自分より、1マル多く！","ペンは、剣よりも強し。いっしょに行こうホー！","その一問が、その一日が、大きなマルになるホー。","つかれたら深呼吸。それから、もう1セットだホー！","覚えた単語は、世界へのきっぷだホー。","量が質を生むんだホー。今日もコツコツ！","むずかしいと感じたら、成長しているしるしだホー。","声に出して読むと、もっと覚えられるホー！","きみのマルが、ボスへの一撃になるホー！","あきらめない子が、いちばん強いホー。","不苦労（ふくろう）でいこう！苦労を楽しむんだホー。","よし、次は5問連続正解をねらおうホー！"];
   const b=document.getElementById('owlBuddy'), say=document.getElementById('owlSay');
   let last=-1, t=0;
-  b.addEventListener('click',()=>{
+  /* 指でドラッグして好きな場所に動かせる(テストのボタンにかぶったときなど)。場所は覚えておく */
+  const POSK='mt_buddy_pos';
+  function place(x,y){
+    const r=b.getBoundingClientRect(), w=r.width||100, h=r.height||120;
+    x=Math.max(0,Math.min(window.innerWidth-w,x)); y=Math.max(0,Math.min(window.innerHeight-h,y));
+    b.classList.add('moved'); b.style.left=x+'px'; b.style.top=y+'px'; return [x,y];
+  }
+  try{ const p=JSON.parse(localStorage.getItem(POSK)||'null'); if(p) requestAnimationFrame(()=>place(p[0]*window.innerWidth,p[1]*window.innerHeight)); }catch(e){}
+  let drag=null, moved=false;
+  b.addEventListener('pointerdown',e=>{ const r=b.getBoundingClientRect(); drag={dx:e.clientX-r.left, dy:e.clientY-r.top, x0:e.clientX, y0:e.clientY}; moved=false; try{b.setPointerCapture(e.pointerId);}catch(x){} });
+  b.addEventListener('pointermove',e=>{ if(!drag) return; if(!moved && Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<8) return;
+    moved=true; b.classList.add('dragging'); say.classList.remove('show'); place(e.clientX-drag.dx, e.clientY-drag.dy); e.preventDefault(); });
+  b.addEventListener('pointerup',()=>{ if(drag && moved){ const r=b.getBoundingClientRect(); try{ localStorage.setItem(POSK, JSON.stringify([r.left/window.innerWidth, r.top/window.innerHeight])); }catch(x){} } drag=null; b.classList.remove('dragging'); });
+  b.addEventListener('pointercancel',()=>{ drag=null; b.classList.remove('dragging'); });
+  window.addEventListener('resize',()=>{ if(b.classList.contains('moved')){ const r=b.getBoundingClientRect(); place(r.left,r.top); } });
+  b.addEventListener('click',e=>{
+    if(moved){ moved=false; e.preventDefault(); return; }   // ドラッグしたときは、しゃべらない
     const L=document.documentElement.dataset.skin==="world"?WORLD:MSG;
     let i; do{i=Math.floor(Math.random()*L.length)}while(i===last&&L.length>1); last=i;
     say.textContent=L[i]; say.classList.remove('show'); void say.offsetWidth; say.classList.add('show');
+    if(b.classList.contains('moved')){ const r=b.getBoundingClientRect(), sw=say.offsetWidth, sh=say.offsetHeight;
+      say.classList.add('moved'); say.style.left=Math.max(6,Math.min(window.innerWidth-sw-6, r.left+r.width/2-sw+40))+'px';
+      say.style.top=(r.top-sh-16 > 6 ? r.top-sh-16 : r.bottom+16)+'px'; }
     b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
     clearTimeout(t); t=setTimeout(()=>say.classList.remove('show'),3500);
   });
