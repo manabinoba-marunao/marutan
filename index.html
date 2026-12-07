@@ -208,6 +208,11 @@ h2{font-size:18px;margin:0 0 10px;text-wrap:balance}
 .rdmic{display:block;margin:14px auto 4px;font-size:20px;font-weight:700;padding:14px 30px;border-radius:999px;border:none;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 .rdmic.on{background:var(--ng);color:#fff;animation:rdp 1.3s ease-in-out infinite}
 @keyframes rdp{50%{box-shadow:0 0 0 10px rgba(182,62,50,.2)}}
+.gp-drills{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.gp-drills button{font-size:14px;padding:6px 10px}.gp-drills button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.srs-bn{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:14px;background:var(--ng-soft);border:1.5px solid var(--ng)}
+.srs-bn span{display:flex;flex-direction:column;gap:2px}.srs-bn small{font-size:12px;color:var(--muted)}.srs-bn button{white-space:nowrap}
+.srs-box{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:var(--accent-soft)}
+.srs-wait{font-size:11px;color:var(--muted);white-space:nowrap}.srs-fix{font-size:11px;font-weight:700;white-space:nowrap}
 .sy-card{align-items:stretch;gap:10px}
 .sy-src{display:flex;flex-direction:column;gap:4px;text-align:left}
 .sy-lbl{font-size:12px;font-weight:700;color:var(--muted)}
@@ -13443,6 +13448,42 @@ function user(){ return ui.name ? (mem.users[ui.name] ||= {rec:{}}) : null; }
 function rec(key){ const u = user(); return (u.rec[key] ||= {c:0, w:0, streak:0, due:false}); }
 function isDue(key){ const r = user()?.rec[key]; return !!(r && r.due); }
 function isMastered(key){ const r = user()?.rec[key]; return !!(r && r.c>0 && !r.due); }
+/* ---- 🔁 忘却曲線の復習(間隔反復) ----
+   1回でもまちがえた語は、まちがえた次の日 → 3日後 → 1週間後 → 3週間後 と、忘れかけたころにもう一度出す。
+   予定の日より前にいくら正解しても進まない(その日の短期記憶では「定着」にしない)。4回とも正解したら「定着💎」。
+   とちゅうでまちがえたら、また次の日からやり直し。r.lv = 進んだ段階(0〜4)、r.nx = 次に出す日 */
+const SRS_INT = [1, 3, 7, 21], SRS_DONE = SRS_INT.length;
+const srsToday = () => Math.floor((Date.now() + 9*3600e3) / 864e5);   // 日本時間の日付(日数)
+function srsInit(r){
+  if(!r || r.lv!=null || !(r.w>0)) return r;
+  // この仕組みより前にまちがえた語:要復習なら最初から、克服ずみなら「忘れていないか」の確認から(どちらも今日から出す)
+  r.lv = r.due ? 0 : 1; r.nx = srsToday(); return r;
+}
+function srsOnAnswer(r, ok){
+  if(!r) return;
+  const t = srsToday();
+  if(!ok){ r.lv = 0; r.nx = t + SRS_INT[0]; return; }
+  srsInit(r);
+  if(r.lv==null || r.lv>=SRS_DONE || t < r.nx) return;   // 予定の日より前の正解では進めない
+  r.lv++; r.nx = r.lv>=SRS_DONE ? 0 : t + SRS_INT[r.lv];
+}
+function srsRec(key){ const r = user()?.rec[key]; return r && r.w>0 ? srsInit(r) : null; }
+const srsFixed = key => { const r = srsRec(key); return !!(r && r.lv>=SRS_DONE); };
+const srsDueNow = key => { const r = srsRec(key); return !!(r && r.lv<SRS_DONE && r.nx<=srsToday()); };
+function srsDueWords(){ return user() ? allWords.filter(w=>srsDueNow(w.key)) : []; }
+function srsLabel(key){
+  const r = srsRec(key); if(!r) return "";
+  if(r.lv>=SRS_DONE) return '<span class="st-ok">定着💎</span>';
+  const d = r.nx - srsToday();
+  return `<span class="${d<=0?"st-ng":"note"}">${d<=0?"今日チェック":d===1?"明日チェック":d+"日後チェック"}</span><div class="note">${"●".repeat(r.lv)}${"○".repeat(SRS_DONE-r.lv)}</div>`;
+}
+/* セットの定着:マルでも、まちがえたことのある語が定着していなければ💎はつかない */
+function srsSet(s){ const ks = s.words.map(w=>wkey(s.id,w)); let wait = 0, now = 0; for(const k of ks){ const r = srsRec(k); if(r && r.lv<SRS_DONE){ wait++; if(r.nx<=srsToday()) now++; } } return {wait, now}; }
+function srsBanner(){
+  if(!ui.name) return "";
+  const n = srsDueWords().length; if(!n) return "";
+  return `<div class="srs-bn"><span><b>🔁 今日の復習 ${n}語</b><small>まちがえた語が、忘れかけたころに戻ってきたよ。今日のうちに答えて「定着」に近づけよう</small></span><button class="primary" data-act="srsgo">はじめる</button></div>`;
+}
 function missAll(){ const u=user(); return u ? allWords.filter(w=>u.rec[w.key]?.w>0) : []; }
 
 /* ---------- 単語図鑑(辞書)— 同じつづりの語は1枚のカードにまとめる ---------- */
@@ -13819,7 +13860,7 @@ function setRow(s, S){
           <div><div class="t">${s.sample?'<span class="tag sample">サンプル</span>':""}${esc(s.title)}${s.subject==="英語"&&ui.name?Object.values(SKILLS).filter(k=>setDone(s,k.p)).map(k=>`<span class="skmaru" title="${k.nm}でもマル！">${k.ic}</span>`).join(""):""}</div>
             <div class="m"><span class="tag">${esc(s.course)}</span>${esc(s.source||"")}</div>
             <div class="bar"><i style="width:${st.total?Math.round(st.done/st.total*100):0}%"></i></div></div>
-          <div class="stat">${st.total&&st.done===st.total?`<span class="maru" title="ぜんぶ覚えた！">マル</span>`:`${st.total}${isOrderSet(s.id)?"文":isFillSet(s.id)?"問":S.unit}<br>${st.due?`<span class="due">要復習 ${st.due}</span>`:`覚えた ${st.done}`}`}</div>
+          <div class="stat">${st.total&&st.done===st.total?`<span class="maru" title="ぜんぶ覚えた！">マル</span>${(()=>{ if(!ui.name) return ""; const z=srsSet(s); return z.wait ? `<br><span class="srs-wait" title="まちがえた語が定着するまで、忘れかけたころにまた出ます">${z.now?`🔁今日 ${z.now}`:`定着まで ${z.wait}`}</span>` : `<br><span class="srs-fix" title="まちがえた語もぜんぶ定着！">💎定着</span>`; })()}`:`${st.total}${isOrderSet(s.id)?"文":isFillSet(s.id)?"問":S.unit}<br>${st.due?`<span class="due">要復習 ${st.due}</span>`:`覚えた ${st.done}`}`}</div>
         </label>`;
 }
 function chapRow(c, S){
@@ -13869,6 +13910,7 @@ function viewHome(){
   if(ui.tab==="sets"){
     body = `<section class="panel" style="display:flex;flex-direction:column;gap:14px">
       <div class="subjects" role="group" aria-label="教科">${SUBJECTS.map(k=>{const due=allWords.filter(w=>w.subject===k&&isDue(w.key)).length;return `<button class="subj" aria-pressed="${ui.subject===k}" data-act="subject" data-s="${esc(k)}">${esc(k)}${due?`<i>${due}</i>`:""}</button>`}).join("")}</div>
+      ${srsBanner()}
       ${ui.name && !JUKU ? manaPanel() + badgePanel() : ""}
       ${ui.subject==="期末対策" ? viewKimatsuHome() : ui.subject==="算数" ? viewMathHome() : ui.subject==="話す文法" ? viewSayHome() : `      <div><p class="label">区分</p><div class="filters">${courses.map(c=>{const n=SS.filter(s=>s.course===c&&setDone(s)).length;const k=SS.filter(s=>s.course===c&&ui.selected.has(s.id)).length;return `<button class="chip big" aria-pressed="${ui.course===c}" data-act="course" data-c="${esc(c)}">${esc(c)}${k?`<span class="sel-n" title="選んでいるセット">✓${k}</span>`:""}${n?`<span class="maru-n">${n}</span>`:""}</button>`}).join("")}</div></div>
       ${ui.course==="英検 第1問" ? viewGenPanel() : ""}
@@ -13906,6 +13948,11 @@ function viewHome(){
     body = `<section class="panel" style="display:flex;flex-direction:column;gap:12px">
       <h2 style="margin:0">まちがえた語</h2>
       <p class="note" style="margin:0">これまでに1回でもまちがえた語がぜんぶ残ります。${MASTER_STREAK}回続けて正解すると「克服」になります(一覧からは消えません)。</p>
+      ${(()=>{ const fx = missed.filter(w=>srsFixed(w.key)).length, now = missed.filter(w=>srsDueNow(w.key)).length; return missed.length ? `<div class="srs-box">
+        <b>🔁 忘却曲線の復習</b>
+        <p class="note" style="margin:0">まちがえた語は、<b>次の日 → 3日後 → 1週間後 → 3週間後</b>に、もう一度出ます。忘れかけたころに思い出せたら、長く覚えていられる記憶(長期記憶)になります。4回とも正解で「定着💎」。予定の日より前に正解しても進みません。</p>
+        <div class="stats"><div class="stat3"><b style="color:var(--ng)">${now}</b><span>今日チェック</span></div><div class="stat3"><b>${missed.length-fx-now}</b><span>待っている</span></div><div class="stat3"><b style="color:var(--ok)">${fx}</b><span>定着💎</span></div></div>
+        <button class="primary" data-act="srsgo" ${now?"":"disabled"}>今日の復習をはじめる（${now}）</button></div>` : ""; })()}
       ${missed.length?`<div class="stats">
         <div class="stat3"><b>${missed.length}</b><span>まちがえた語</span></div>
         <div class="stat3"><b style="color:var(--ng)">${dueAll.length}</b><span>要復習</span></div>
@@ -13915,8 +13962,8 @@ function viewHome(){
         <button class="chip" aria-pressed="${ui.miss!=="due"}" data-act="miss" data-v="all">ぜんぶ（${missed.length}）</button>
         <button class="chip" aria-pressed="${ui.miss==="due"}" data-act="miss" data-v="due">要復習だけ（${dueAll.length}）</button>
       </div>
-      ${shownM.length?`<div class="tbl"><table><thead><tr><th>英語</th><th>意味</th><th>状態</th><th style="text-align:right">×</th></tr></thead><tbody>
-        ${shownM.map(w=>`<tr><td class="${isOrderSet(w.sid)||isFillSet(w.sid)?"ens":sj(w.subject).en?"en":"jw"}">${esc(plainEx(w.en))}</td><td>${esc(w.ja)}<div class="note">${esc(w.setTitle)}</div></td><td>${isDue(w.key)?'<span class="st-ng">要復習</span>':'<span class="st-ok">克服✓</span>'}</td><td class="num">${user().rec[w.key].w}</td></tr>`).join("")}
+      ${shownM.length?`<div class="tbl"><table><thead><tr><th>英語</th><th>意味</th><th>状態</th><th>定着</th><th style="text-align:right">×</th></tr></thead><tbody>
+        ${shownM.map(w=>`<tr><td class="${isOrderSet(w.sid)||isFillSet(w.sid)?"ens":sj(w.subject).en?"en":"jw"}">${esc(plainEx(w.en))}</td><td>${esc(w.ja)}<div class="note">${esc(w.setTitle)}</div></td><td>${isDue(w.key)?'<span class="st-ng">要復習</span>':'<span class="st-ok">克服✓</span>'}</td><td>${srsLabel(w.key)}</td><td class="num">${user().rec[w.key].w}</td></tr>`).join("")}
         </tbody></table></div>`:`<p class="empty">要復習の語はありません。ぜんぶ克服しています！</p>`}
       <div class="opts">
         <div><p class="label">出題の向き</p><div class="seg">
@@ -14342,13 +14389,14 @@ async function unzip(s){
   return await new Response(ds).text();
 }
 function packUser(u){
-  const rec = {}; for(const [k,r] of Object.entries(u.rec||{})){ if(r && (r.c||r.w)) rec[k] = [r.c||0, r.w||0, r.streak||0, r.due?1:0]; }
+  const rec = {}; for(const [k,r] of Object.entries(u.rec||{})){ if(r && (r.c||r.w)) rec[k] = r.lv!=null ? [r.c||0, r.w||0, r.streak||0, r.due?1:0, r.lv, r.nx||0] : [r.c||0, r.w||0, r.streak||0, r.due?1:0]; }
   return {rec, skin:u.skin||"", seen:u.skinsSeen||[], math:u.math||{}, lang:u.lang, voice:u.voice, rate:u.rate, kim:u.kim||null};
 }
 function mergeCloud(u, d){
   let changed = false;
   for(const [k,a] of Object.entries(d.rec||{})){
     const r = {c:a[0], w:a[1], streak:a[2], due:!!a[3]}, c = u.rec[k];
+    if(a.length>5){ r.lv = a[4]; r.nx = a[5]; }
     if(!c || (r.c+r.w) > ((c.c||0)+(c.w||0))){ u.rec[k] = r; changed = true; }
   }
   if(d.math){ u.math ||= {}; for(const [k,v] of Object.entries(d.math)){ const c=(u.math[k] ||= {}); for(const f of ["t60","t180","t300","total"]){ if((v[f]||0) > (c[f]||0)){ c[f]=v[f]; changed=true; } } } }
@@ -15211,6 +15259,7 @@ function answer(k){
 function judge(q, ok, k){
   q.picked = k; q.ok = ok;
   const r = rec((q.skill||"") + q.w.key), wasDue = r.due;
+  if(!q.skill) srsOnAnswer(r, ok);
   if(ok){ r.c++; r.streak++; if(r.streak>=MASTER_STREAK) r.due=false; }
   else { r.w++; r.streak=0; r.due=true; quiz.wrong.push(q.w);
     if(quiz.timed) quiz.qs.splice(quiz.i+4, 0, makeQuestion(q.w)); }
@@ -15348,7 +15397,7 @@ function jukuAutoLogin(){
    点数:正解 +10/まちがい −5/5問連続正解ごとにボーナス +10(0点より下にはならない) */
 const GP_PT = {ok:10, ng:-5, combo:5, comboBonus:10};
 const GPX = {code:"", host:"", pid:"", name:"", room:null, off:0, timer:null, err:"", busy:false,
-  form:{mode:"same", sec:300, code:"", dir:""}, sentAt:0, final:null, whistled:false, phase:""};
+  form:{mode:"same", sec:300, code:"", dir:"", kind:"word", drills:[]}, sentAt:0, final:null, whistled:false, phase:""};
 (function(){ const c = (new URLSearchParams(location.search).get("gp") || "").replace(/\D/g,""); if(c){ GPX.form.code = c.slice(0,4); ui.tab = "gp"; } })();
 async function gpApi(action, body={}){
   try{
@@ -15381,8 +15430,23 @@ function gpBeep(last){ gpTone(last ? 1320 : 880, 0, last ? .45 : .14, .12, "squa
 /* ---- 部屋に入る・作る ---- */
 function gpReset(){ clearInterval(GPX.timer); GPX.timer = null; Object.assign(GPX, {code:"", host:"", pid:"", room:null, err:"", final:null, whistled:false, phase:"", sig:"", shown:false, inflight:false}); }
 function gpPoll(ms){ clearInterval(GPX.timer); GPX.timer = setInterval(gpRefresh, ms); }
+/* 算数・話す文法のGP:部屋の sets に "math:ドリルID" を入れて送る(GASは変えずにそのまま使える) */
+const GP_KINDS = {math:{ic:"🧮", nm:"算数(計算)", list:()=>MATH_DRILLS}, say:{ic:"🎤", nm:"話す文法", list:()=>SAY_DRILLS}};
+function gpMathIds(R){ const ss = (R && R.sets) || []; return ss.length && ss.every(x=>/^math:/.test(x)) ? ss.map(x=>x.slice(5)).filter(x=>MATH_BY[x]) : null; }
 async function gpCreate(){
   if(GPX.busy) return; gpAudio();
+  const K = GP_KINDS[GPX.form.kind];
+  if(K){
+    const ds = GPX.form.drills.map(x=>MATH_BY[x]).filter(Boolean);
+    if(!ds.length){ GPX.err = "出題するドリルを選んでください"; return render(); }
+    const title = `${K.ic} ${ds.length>1 ? `${ds[0].t} ほか${ds.length-1}種類` : ds[0].t}`.slice(0,80);
+    GPX.busy = true; GPX.err = ""; render();
+    const j = await gpApi("gpCreate", {mode:"same", sets:ds.map(d=>"math:"+d.id), dir:"en2ja", sec:GPX.form.sec, title, org:gpOrg()});
+    GPX.busy = false;
+    if(!j.ok){ GPX.err = "部屋を作れませんでした。通信を確かめて、もう一度ためしてね"; return render(); }
+    GPX.code = j.code; GPX.host = j.host; GPX.room = j.room; GPX.phase = "host"; ui.view = "gp"; render(); gpPoll(2500);
+    return;
+  }
   const sets = GPX.form.mode==="same" ? [...ui.selected] : [];
   if(GPX.form.mode==="same" && !sets.length){ GPX.err = "先に「セットを選ぶ」タブで、出題するセットを選んでください"; return render(); }
   const titles = SETS.filter(s=>ui.selected.has(s.id)).map(s=>s.title);
@@ -15466,7 +15530,8 @@ function gpWords(){
 }
 function gpBegin(){
   const R = GPX.room; clearInterval(GPX.timer); GPX.timer = null;
-  const words = gpWords();
+  const mids = gpMathIds(R);
+  const words = mids ? mids : gpWords();
   if(!words.length){ GPX.phase = "lobby"; GPX.err = R.mode==="same" ? "この端末のマル単に、出題のセットがありません。ページを読みこみ直してね" : "セットが選ばれていません。「セットを選ぶ」でセットを選んでね"; render(); return; }
   GPX.phase = "count"; ui.view = "gp"; render();
   let lastBeep = 0;
@@ -15474,7 +15539,7 @@ function gpBegin(){
     const toStart = R.startAt - gpNow();
     const el = $("#gpBig"); if(el && toStart>0) el.textContent = Math.ceil(toStart/1000);
     const s = Math.ceil(toStart/1000); if(toStart>0 && s<=3 && s!==lastBeep){ lastBeep = s; gpBeep(false); }
-    if(toStart <= 0){ clearInterval(cd); gpBeep(true); gpGo(words); }
+    if(toStart <= 0){ clearInterval(cd); gpBeep(true); mids ? gpGoMath(mids) : gpGo(words); }
   }, 150);
 }
 function gpGo(words){
@@ -15494,6 +15559,19 @@ function gpGo(words){
   // 🎤読むの回は、スタートと同時にマイクをオン(押し直さなくても、どんどん読める)
   if(dir==="read" && SRC && !rdRec && rdCur()){ rdWant = true; try{ rdStart(); }catch(e){ rdWant = false; } render(); }
   gpPoll(4000);   // 先生が途中で「終了」したら、生徒の画面も止める
+}
+/* 算数・話す文法のGP:全員同じドリル、数字(文)は毎回ちがい、順番もひとりずつバラバラ */
+function gpGoMath(ids){
+  const R = GPX.room, ds = ids.map(x=>MATH_BY[x]).filter(Boolean);
+  stopTimer(); sendState = ["",""];
+  const subj = ds[0].s || null;
+  quiz = {math:true, drill: ds.length===1 ? ds[0].id : null, drills: ds.map(d=>d.id), label:"🏁 マル単GP", subj, say: ds.some(d=>d.say),
+    qs: Array.from({length:30}, ()=>makeMathQ(pick(ds))), i:0, wrong:[], timed:true, sec:R.sec, startedAt:Date.now(),
+    endAt: R.endAt - GPX.off, pool:[{subject: subj || "算数"}], gp:{score:0, streak:0, ok:0, n:0}};
+  timerId = setInterval(tick, 250);
+  GPX.phase = "play"; ui.view = "quiz"; render();
+  if(quiz.say && SRC && !rdRec && rdCur()){ rdWant = true; try{ rdStart(); }catch(e){ rdWant = false; } render(); }
+  gpPoll(4000);
 }
 function gpOnAnswer(ok){
   const G = quiz.gp; G.n++;
@@ -15574,6 +15652,12 @@ function viewGPHist(){
         ${open?`${gpTeamBox(ps)}<ol class="gp-rank">${ps.map((p,i)=>`<li><span class="rk">${medal(i)}</span><span class="nm">${esc(p.name)}${gpOrgTag(p, ps)}${p.bonus?`<span class="gp-bonus">ボーナス ${p.bonus}</span>`:""}</span><span class="sc"><b>${p.score}</b>点</span><span class="sub">${p.ok}/${p.n}問 ${p.n?Math.round(p.ok/p.n*100):0}%</span></li>`).join("")}</ol>`:""}</li>`; }).join("")}</ul>`;
   return `<div class="gp-box"><div style="display:flex;justify-content:space-between;align-items:center"><b>📜 これまでの結果</b><span><button class="link" data-act="gphist">更新</button>　<button class="link" data-act="gphclose">とじる</button></span></div>${body}</div>`;
 }
+function gpDrillPick(F){
+  const K = GP_KINDS[F.kind], ds = K.list(), groups = [...new Set(ds.map(d=>d.g))];
+  return `<div><p class="label">ドリル(いくつでも選べます・全員同じドリルから出て、数字や文は毎回ちがい、出る順番はひとりずつバラバラ)</p>
+    ${groups.map(g=>`<div class="ghead"><span>${esc(g)}</span></div><div class="gp-drills">${ds.filter(d=>d.g===g).map(d=>`<button aria-pressed="${F.drills.includes(d.id)}" data-act="gpdrill" data-v="${d.id}">${esc(d.t)}</button>`).join("")}</div>`).join("")}
+    ${F.kind==="say"?`<p class="note" style="margin:6px 0 0">🎤 スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:""}</div>`;
+}
 function viewGPHome(){
   const F = GPX.form, nSel = ui.selected.size;
   const mins = [[60,"1分"],[180,"3分"],[300,"5分"],[600,"10分"]];
@@ -15592,12 +15676,15 @@ function viewGPHome(){
     <details class="gp-box" ${GPX.form.open?"open":""}>
       <summary data-act="gpopen"><b>先生用:部屋を作る</b></summary>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+        <div><p class="label">種類</p><div class="seg">${[["word","📚 単語"],["math","🧮 算数(計算)"],["say","🎤 話す文法"]].map(([v,l])=>`<button aria-pressed="${(F.kind||"word")===v}" data-act="gpkind" data-v="${v}">${l}</button>`).join("")}</div></div>
+        ${GP_KINDS[F.kind] ? gpDrillPick(F) : `
         <div><p class="label">問題</p><div class="seg">
           <button aria-pressed="${F.mode==="same"}" data-act="gpmode" data-v="same">みんな同じ問題</button>
           <button aria-pressed="${F.mode==="free"}" data-act="gpmode" data-v="free">それぞれ別の問題</button></div>
           <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が出ます。ただし出る順番はひとりずつバラバラ(となりの声をまねできないように)。いま <b>${nSel}</b> セット選択中。出題のしかたは、下で選べます。` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
         <div><p class="label">出題のしかた</p><div class="seg" style="flex-wrap:wrap">${[["en2ja","英→日"],["ja2en","日→英"],["mix","まぜる"],["read","🎤 読む(声に出す)"],["spell","✍️ 書く"],["tiles","🔤 ならべる"]].map(([v,l])=>`<button aria-pressed="${gpCreateDir()===v}" data-act="gpdir" data-v="${v}">${l}</button>`).join("")}</div>
           ${gpCreateDir()==="read"?`<p class="note" style="margin:6px 0 0">🎤 英単語を見て、声に出して読んだら正解。スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:SKILLS[gpCreateDir()]?`<p class="note" style="margin:6px 0 0">英単語で出題します(英語以外の語は4択)。</p>`:""}</div>
+        `}
         <div><p class="label">時間</p><div class="seg">${mins.map(([v,l])=>`<button aria-pressed="${F.sec===v}" data-act="gpsec" data-v="${v}">${l}</button>`).join("")}</div></div>
         <button class="primary" data-act="gpcreate" ${GPX.busy?"disabled":""}>部屋を作る</button>
       </div>
@@ -15691,6 +15778,8 @@ document.addEventListener("click", e=>{
   else if(a==="gpmode"){ GPX.form.mode = b.dataset.v; GPX.err=""; render(); }
   else if(a==="gpsec"){ GPX.form.sec = +b.dataset.v; render(); }
   else if(a==="gpdir"){ GPX.form.dir = b.dataset.v; render(); }
+  else if(a==="gpkind"){ if(GPX.form.kind!==b.dataset.v){ GPX.form.kind = b.dataset.v; GPX.form.drills = []; } GPX.err=""; render(); }
+  else if(a==="gpdrill"){ const v = b.dataset.v, D = GPX.form.drills, i = D.indexOf(v); if(i>=0) D.splice(i,1); else D.push(v); GPX.err=""; render(); }
   else if(a==="gpstart") gpStart();
   else if(a==="gpend") gpEnd();
   else if(a==="gpagain"){ const keep = {mode:GPX.room.mode, sec:GPX.room.sec, sets:GPX.room.sets, dir:GPX.room.dir, title:GPX.room.title, org:gpOrg()}; gpReset(); gpApi("gpCreate", keep).then(j=>{ if(j.ok){ GPX.code=j.code; GPX.host=j.host; GPX.room=j.room; GPX.phase="host"; ui.view="gp"; render(); gpPoll(2500); } }); }
@@ -15843,6 +15932,7 @@ document.addEventListener("click", async e=>{
   else if(a==="rdpass"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.read && q.picked===null){ judge(q, false, 0); } }
   else if(a==="fmode"){ ui.fmode=b.dataset.v; render(); }
   else if(a==="limit"){ ui.limit=b.dataset.v; render(); }
+  else if(a==="srsgo"){ const ws = srsDueWords(); if(ws.length){ if(SKILLS[ui.mode] || !["en2ja","ja2en","mix"].includes(ui.mode)) ui.mode = "en2ja"; startQuiz(ws, "🔁 今日の復習", ws.length>20 ? "n20" : "all"); } }
   else if(a==="start"){
     const only=b.dataset.only;
     if(only==="dueAll") startQuiz(allWords.filter(w=>isDue(w.key)),"要復習の語");
