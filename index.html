@@ -208,6 +208,20 @@ h2{font-size:18px;margin:0 0 10px;text-wrap:balance}
 .rdmic{display:block;margin:14px auto 4px;font-size:20px;font-weight:700;padding:14px 30px;border-radius:999px;border:none;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 .rdmic.on{background:var(--ng);color:#fff;animation:rdp 1.3s ease-in-out infinite}
 @keyframes rdp{50%{box-shadow:0 0 0 10px rgba(182,62,50,.2)}}
+.sy-card{align-items:stretch;gap:10px}
+.sy-src{display:flex;flex-direction:column;gap:4px;text-align:left}
+.sy-lbl{font-size:12px;font-weight:700;color:var(--muted)}
+.sy-en-big{font-family:var(--en);font-size:clamp(21px,6vw,28px);font-weight:700;line-height:1.35}
+.sy-en-big u{text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-color:var(--accent)}
+.sy-ja{font-size:13px;color:var(--muted)}
+.sy-ops{display:flex;flex-wrap:wrap;gap:6px}
+.sy-op{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:6px 12px;font-weight:700;font-size:15px}
+.sy-op .sy-en{font-family:var(--en);font-size:17px}
+.sy-ans{font-family:var(--en);font-size:clamp(21px,6vw,28px);font-weight:700;text-align:center}
+.sy-kb{display:flex;gap:6px}.sy-kb input{flex:1;min-width:0;font:inherit;font-family:var(--en);font-size:18px;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
+.sy-intro{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:14px;background:var(--accent-soft)}
+.sy-intro span{font-size:13px}.sy-prog{font-weight:700}
+.sy-ex{font-family:var(--en)}
 .rdmsg{text-align:center;font-size:14px;color:var(--muted);margin:4px 0 0;min-height:1.4em}
 .sphow{text-align:center;font-size:13px;color:var(--muted);margin:8px 0 0}
 .spellin.onset{flex:0 0 3.2em;text-align:center}
@@ -12372,7 +12386,262 @@ const KIM = {
   }
 };
 
-const MATH_BY = Object.fromEntries([...MATH_DRILLS, ...KD].map(d=>[d.id,d]));
+/* ---------- 🎤 話す文法:もとの文を、言われた「しばり」どおりに言いかえて、声で答える(毎回ちがう文が自動で出る) ----------
+   SAY_DRILLS[i].f() は {src, ja, ops, ans, alts} を返す。
+   src = もとの文(HTML。下線は <u>)、ja = もとの文の意味、ops = しばり(HTML)の配列、ans = 正しい文、alts = ほかに正解にする文 */
+const SY_SB = [
+  {e:"I",j:"私",p:1,pr:"I"},{e:"you",j:"あなた",p:2,pr:"I"},{e:"he",j:"彼",p:3,pr:"he"},{e:"she",j:"彼女",p:3,pr:"she"},
+  {e:"we",j:"私たち",p:9,pr:"we"},{e:"they",j:"彼ら",p:9,pr:"they"},{e:"Tom",j:"トム",p:3,pr:"he"},{e:"my sister",j:"私の姉",p:3,pr:"she"},
+  {e:"my father",j:"私の父",p:3,pr:"he"},{e:"Tom and Mike",j:"トムとマイク",p:9,pr:"they"},{e:"my friends",j:"私の友だち",p:9,pr:"they"}
+];
+const SY_Q = SY_SB.filter(s=>s.e!=="I" && s.e!=="we");   // Yes/No でたずねる相手
+// be動詞のうしろ。pl = 主語が複数のときの形、ja = [肯定, 否定, 疑問]、jp = 過去の肯定(過去で使えるものだけ)
+const SY_BC = [
+  {s:"a student",pl:"students",ja:["生徒です","生徒ではありません","生徒ですか"]},
+  {s:"a soccer fan",pl:"soccer fans",ja:["サッカーファンです","サッカーファンではありません","サッカーファンですか"]},
+  {s:"a member of the tennis team",pl:"members of the tennis team",ja:["テニス部の部員です","テニス部の部員ではありません","テニス部の部員ですか"]},
+  {s:"busy",ja:["忙しいです","忙しくありません","忙しいですか"],jp:"忙しかったです"},
+  {s:"hungry",ja:["おなかがすいています","おなかがすいていません","おなかがすいていますか"],jp:"おなかがすいていました"},
+  {s:"tired",ja:["つかれています","つかれていません","つかれていますか"],jp:"つかれていました"},
+  {s:"in the gym",ja:["体育館にいます","体育館にいません","体育館にいますか"],jp:"体育館にいました"},
+  {s:"from Canada",ja:["カナダ出身です","カナダ出身ではありません","カナダ出身ですか"]},
+  {s:"good at soccer",ja:["サッカーが得意です","サッカーが得意ではありません","サッカーが得意ですか"]}
+];
+const SY_BCP = SY_BC.filter(c=>c.jp);
+const SY_VP = () => VP.filter(v=>v.vb!=="listen");   // 「何を〜?」にしにくい listen to を、たずねる問題でははずす
+const syComp = (s,c) => s.p===9 && c.pl ? c.pl : c.s;
+const syEnd = k => k===2 ? "?" : ".";
+const syPick = (arr, not) => { const a = arr.filter(x=>!not.includes(x)); return pick(a.length?a:arr); };
+// be動詞の文 k:0=肯定 1=否定 2=疑問
+function syBe(s, c, k, past, tail=""){
+  const be = gbe(s, past), comp = syComp(s,c) + (tail?" "+tail:"");
+  return (k===0 ? `${gcap(s.e)} ${be} ${comp}` : k===1 ? `${gcap(s.e)} ${be} not ${comp}` : `${gcap(be)} ${s.e} ${comp}`) + syEnd(k);
+}
+// 一般動詞の文
+function syGv(s, v, t, k, past){
+  const tt = t ? " "+t : "";
+  if(past) return (k===0 ? `${gcap(s.e)} ${v.past}${tt}` : k===1 ? `${gcap(s.e)} didn't ${v.b}${tt}` : `Did ${s.e} ${v.b}${tt}`) + syEnd(k);
+  return (k===0 ? `${gcap(s.e)} ${s.p===3?v.s:v.b}${tt}` : k===1 ? `${gcap(s.e)} ${s.p===3?"doesn't":"don't"} ${v.b}${tt}` : `${s.p===3?"Does":"Do"} ${s.e} ${v.b}${tt}`) + syEnd(k);
+}
+const syJaBe = (s,c,k) => `${s.j}は${c.ja[k]}。`;
+const syJaGv = (s,v,tj,k,past) => `${s.j}は${tj||""}${v.m}${past?["ました","ませんでした","ましたか"][k]:["ます","ません","ますか"][k]}。`;
+// しばり(画面に出すことば)
+const syE = t => `<b class="sy-en">${esc(t)}</b>`;
+const SYO = {
+  subj: s => `主語を ${syE(gcap(s.e))} に`,
+  neg: "否定文に", q: "疑問文に", yes: `<b class="sy-en">Yes</b> で答える`, no: `<b class="sy-en">No</b> で答える`,
+  time: (a,b) => `${syE(a)} → ${syE(b)} に`
+};
+const syR = (src, ja, ops, ans, alts=[]) => ({src: esc(src), ja, ops, ans, alts});
+// 代名詞の主語(Yes/No の答え)の be・do
+const syPrBe = pr => pr==="I" ? "am" : (pr==="he"||pr==="she") ? "is" : "are";
+const syPrDo = pr => (pr==="he"||pr==="she") ? "does" : "do";
+
+const SAY_DRILLS = [
+  // ===== 中1 =====
+  {g:"中1", id:"sy-be-subj", t:"be動詞:主語を変える", m:"I am a student. → He is a student.", f:()=>{
+    const s0 = pick(SY_SB), c = pick(SY_BC);
+    const s1 = Math.random()<.7 ? syPick(SY_SB.filter(x=>gbe(x)!==gbe(s0)), [s0]) : syPick(SY_SB, [s0]);
+    const k = Math.random()<.8 ? 0 : 1;
+    return syR(syBe(s0,c,k), syJaBe(s0,c,k), [SYO.subj(s1)], syBe(s1,c,k)); }},
+  {g:"中1", id:"sy-be-nq", t:"be動詞:否定文・疑問文", m:"He is busy. → He is not busy. / Is he busy?", f:()=>{
+    const k = ri(1,2), s = pick(k===2?SY_Q:SY_SB), c = pick(SY_BC);
+    return syR(syBe(s,c,0), syJaBe(s,c,0), [k===1?SYO.neg:SYO.q], syBe(s,c,k)); }},
+  {g:"中1", id:"sy-be-yn", t:"be動詞:Yes / No で答える", m:"Is Tom busy? → Yes, he is.", f:()=>{
+    const s = pick(SY_Q), c = pick(SY_BC), y = Math.random()<.5, be = syPrBe(s.pr);
+    return syR(syBe(s,c,2), syJaBe(s,c,2), [y?SYO.yes:SYO.no], y ? `Yes, ${s.pr} ${be}.` : `No, ${s.pr} ${be} not.`); }},
+  {g:"中1", id:"sy-gv-subj", t:"一般動詞:主語を変える(3単現)", m:"I play tennis. → He plays tennis.", f:()=>{
+    const s0 = pick(SY_SB), v = pick(VP), t = pick(TNOW);
+    const s1 = Math.random()<.75 ? syPick(SY_SB.filter(x=>(x.p===3)!==(s0.p===3)), [s0]) : syPick(SY_SB, [s0]);
+    const k = Math.random()<.8 ? 0 : 1;
+    return syR(syGv(s0,v,t[0],k), syJaGv(s0,v,t[1],k), [SYO.subj(s1)], syGv(s1,v,t[0],k)); }},
+  {g:"中1", id:"sy-gv-nq", t:"一般動詞:否定文・疑問文(do・does)", m:"She plays the piano. → Does she play the piano?", f:()=>{
+    const k = ri(1,2), s = pick(k===2?SY_Q:SY_SB), v = pick(VP), t = pick(TNOW);
+    return syR(syGv(s,v,t[0],0), syJaGv(s,v,t[1],0), [k===1?SYO.neg:SYO.q], syGv(s,v,t[0],k)); }},
+  {g:"中1", id:"sy-gv-yn", t:"一般動詞:Yes / No で答える", m:"Do you play soccer? → Yes, I do.", f:()=>{
+    const s = pick(SY_Q), v = pick(VP), t = pick(TNOW), y = Math.random()<.5, d = syPrDo(s.pr);
+    return syR(syGv(s,v,t[0],2), syJaGv(s,v,t[1],2), [y?SYO.yes:SYO.no], y ? `Yes, ${s.pr} ${d}.` : `No, ${s.pr} ${d}n't.`); }},
+  {g:"中1", id:"sy-mix2", t:"⚔️ しばり2つ:主語を変えて否定文・疑問文", m:"I am a student. → [They][疑問文] → Are they students?", f:()=>{
+    const k = ri(1,2), s0 = pick(SY_SB), s1 = syPick(k===2?SY_Q:SY_SB, [s0]), op = [SYO.subj(s1), k===1?SYO.neg:SYO.q];
+    if(Math.random()<.5){ const c = pick(SY_BC); return syR(syBe(s0,c,0), syJaBe(s0,c,0), op, syBe(s1,c,k)); }
+    const v = pick(VP), t = pick(TNOW); return syR(syGv(s0,v,t[0],0), syJaGv(s0,v,t[1],0), op, syGv(s1,v,t[0],k)); }},
+  {g:"中1", id:"sy-prog", t:"現在進行形にする(今〜している)", m:"I play tennis every day. → I am playing tennis now.", f:()=>{
+    const k = Math.random()<.65 ? 0 : ri(1,2), s = pick(k===2?SY_Q:SY_SB), v = pick(VP), t = pick(TNOW), be = gbe(s);
+    const ans = (k===0 ? `${gcap(s.e)} ${be} ${v.ing} now` : k===1 ? `${gcap(s.e)} ${be} not ${v.ing} now` : `${gcap(be)} ${s.e} ${v.ing} now`) + syEnd(k);
+    const ops = [`「今〜している」文に(${syE(t[0])} → ${syE("now")})`]; if(k) ops.push(k===1?SYO.neg:SYO.q);
+    return syR(syGv(s,v,t[0],0), syJaGv(s,v,t[1],0), ops, ans); }},
+  {g:"中1", id:"sy-can", t:"can を使う", m:"He plays the guitar. → He can play the guitar.", f:()=>{
+    const k = Math.random()<.5 ? 0 : ri(1,2), s = pick(k===2?SY_Q:SY_SB), v = pick(VP);
+    const ans = (k===0 ? `${gcap(s.e)} can ${v.b}` : k===1 ? `${gcap(s.e)} can't ${v.b}` : `Can ${s.e} ${v.b}`) + syEnd(k);
+    const ops = [`${syE("can")} を入れて「〜できる」に`]; if(k) ops.push(k===1?SYO.neg:SYO.q);
+    return syR(syGv(s,v,"",0), syJaGv(s,v,"",0), ops, ans); }},
+  {g:"中1", id:"sy-wh", t:"下線部をたずねる(What・When)", m:"Tom plays tennis after school. → What does Tom play after school?", f:()=>{
+    const s = pick(SY_Q), v = pick(SY_VP()), t = pick(TNOW.filter(x=>x[0]!=="every day")), d = gdo(s);
+    const front = `${gcap(s.e)} ${s.p===3?v.vs:v.vb}`, ja = syJaGv(s,v,t[1],0);
+    if(Math.random()<.55) return {src:`${esc(front)} <u>${esc(v.obj)}</u> ${esc(t[0])}.`, ja, ops:["下線部をたずねる文に"], ans:`What ${d} ${s.e} ${v.vb} ${t[0]}?`, alts:[]};
+    return {src:`${esc(front)} ${esc(v.obj)} <u>${esc(t[0])}</u>.`, ja, ops:["下線部をたずねる文に"], ans:`When ${d} ${s.e} ${v.b}?`, alts:[]}; }},
+  {g:"中1", id:"sy-past", t:"過去の文にする(〜した・〜だった)", m:"I play soccer every day. → I played soccer yesterday.", f:()=>{
+    const s = pick(SY_SB), T = pick(TPAST);
+    if(Math.random()<.35){ const c = pick(SY_BCP); return syR(syBe(s,c,0), syJaBe(s,c,0), [`${syE(T[0])} をつけて過去の文に`], syBe(s,c,0,true,T[0])); }
+    const v = pick(VP), t = pick(TNOW); return syR(syGv(s,v,t[0],0), syJaGv(s,v,t[1],0), [`過去の文に(${syE(t[0])} → ${syE(T[0])})`], syGv(s,v,T[0],0,true)); }},
+  {g:"中1", id:"sy-past-nq", t:"過去の否定文・疑問文(did・was)", m:"He played tennis yesterday. → Did he play tennis yesterday?", f:()=>{
+    const k = ri(1,2), s = pick(k===2?SY_Q:SY_SB), T = pick(TPAST);
+    if(Math.random()<.35){ const c = pick(SY_BCP); return syR(syBe(s,c,0,true,T[0]), `${s.j}は${T[1]}${c.jp}。`, [k===1?SYO.neg:SYO.q], syBe(s,c,k,true,T[0])); }
+    const v = pick(VP); return syR(syGv(s,v,T[0],0,true), syJaGv(s,v,T[1],0,true), [k===1?SYO.neg:SYO.q], syGv(s,v,T[0],k,true)); }},
+  // ===== 中2 =====
+  {g:"中2", id:"sy-fut", t:"未来の文にする(will・be going to)", m:"I play tennis every day. → I will play tennis tomorrow.", f:()=>{
+    const k = Math.random()<.6 ? 0 : ri(1,2), s = pick(k===2?SY_Q:SY_SB), v = pick(VP), t = pick(TNOW), F = pick(TFUT), w = Math.random()<.5, be = gbe(s);
+    const ans = (w ? (k===0 ? `${gcap(s.e)} will ${v.b} ${F[0]}` : k===1 ? `${gcap(s.e)} will not ${v.b} ${F[0]}` : `Will ${s.e} ${v.b} ${F[0]}`)
+      : (k===0 ? `${gcap(s.e)} ${be} going to ${v.b} ${F[0]}` : k===1 ? `${gcap(s.e)} ${be} not going to ${v.b} ${F[0]}` : `${gcap(be)} ${s.e} going to ${v.b} ${F[0]}`)) + syEnd(k);
+    const ops = [`${syE(w?"will":"be going to")} を使って未来に(${syE(t[0])} → ${syE(F[0])})`]; if(k) ops.push(k===1?SYO.neg:SYO.q);
+    return syR(syGv(s,v,t[0],0), syJaGv(s,v,t[1],0), ops, ans); }},
+  {g:"中2", id:"sy-there", t:"There is / There are", m:"There is a cat under the table. → There are three cats under the table.", f:()=>{
+    const T = pick([["cat","cats","ネコ","匹",1],["dog","dogs","イヌ","匹",1],["bird","birds","鳥","羽",1],["ball","balls","ボール","個",0],["book","books","本","冊",0],["pen","pens","ペン","本",0]]);
+    const L = pick([["under the table","テーブルの下に"],["on the desk","机の上に"],["near the door","ドアの近くに"],["in my room","私の部屋に"]]);
+    const N = pick(NUMS), iru = T[4] ? "い" : "あり", k = ri(0,3);
+    const one = `There is a ${T[0]} ${L[0]}.`, jone = `${L[1]}${T[2]}が1${T[3]}${iru}ます。`;
+    if(k===0) return syR(one, jone, [`${syE("a "+T[0])} → ${syE(N[0]+" "+T[1])} に`], `There are ${N[0]} ${T[1]} ${L[0]}.`);
+    if(k===1) return syR(`There are ${N[0]} ${T[1]} ${L[0]}.`, `${L[1]}${T[2]}が${N[1]}${T[3]}${iru}ます。`, [`${syE(N[0]+" "+T[1])} → ${syE("a "+T[0])} に`], one);
+    if(k===2) return syR(one, jone, [SYO.q], `Is there a ${T[0]} ${L[0]}?`);
+    return syR(one, jone, [SYO.neg], `There is not a ${T[0]} ${L[0]}.`, [`There is no ${T[0]} ${L[0]}.`]); }},
+  {g:"中2", id:"sy-must", t:"must ⇔ have to", m:"I must clean the room. → I have to clean the room.", f:()=>{
+    const s = pick(SY_SB), v = pick(vpf("t")), h = ghave(s), k = ri(0,2);
+    const must = `${gcap(s.e)} must ${v.b}.`, have = `${gcap(s.e)} ${h} to ${v.b}.`, ja = `${s.j}は${v.na}なければなりません。`;
+    if(k===0) return syR(must, ja, [`${syE("have to")} で言いかえ`], have);
+    if(k===1) return syR(have, ja, [`${syE("must")} で言いかえ`], must);
+    const T = pick(TPAST); return syR(must, ja, [`${syE(T[0])} をつけて過去の文に`], `${gcap(s.e)} had to ${v.b} ${T[0]}.`); }},
+  {g:"中2", id:"sy-comp", t:"比較(〜より・いちばん・同じくらい)", m:"Tom is tall. → Tom is taller than Mike.", f:()=>{
+    const P = ["Tom","Mike","my brother","my sister","my father"], [A,B] = shuf(P);
+    const AD = pick([["tall","taller","tallest","背が高い"],["old","older","oldest","年上"],["young","younger","youngest","若い"],["busy","busier","busiest","忙しい"],["strong","stronger","strongest","力が強い"]]);
+    const PJ = {Tom:"トム",Mike:"マイク","my brother":"私の兄","my sister":"私の姉","my father":"私の父"};
+    const k = ri(0,3);
+    if(k===3){ const N = pick([["book","本","interesting","おもしろい"],["question","問題","difficult","難しい"],["picture","絵","beautiful","美しい"],["song","歌","popular","人気がある"]]);
+      return syR(`This ${N[0]} is ${N[2]}.`, `この${N[1]}は${N[3]}です。`, [`${syE("than that one")} をつけて「〜より」の文に`], `This ${N[0]} is more ${N[2]} than that one.`); }
+    const src = `${gcap(A)} is ${AD[0]}.`, ja = `${PJ[A]}は${AD[3]}です。`;
+    if(k===0) return syR(src, ja, [`${syE("than "+B)} をつけて「〜より」の文に`], `${gcap(A)} is ${AD[1]} than ${B}.`);
+    if(k===1) return syR(src, ja, [`${syE("in my family")} をつけて「いちばん」の文に`], `${gcap(A)} is the ${AD[2]} in my family.`);
+    return syR(src, ja, [`${syE("as 〜 as "+B)} で「同じくらい」の文に`], `${gcap(A)} is as ${AD[0]} as ${B}.`); }},
+  // ===== 中3 =====
+  {g:"中3", id:"sy-pp", t:"現在完了(ずっと〜している)", m:"I live in Tomioka. → I have lived in Tomioka for three years.", f:()=>{
+    const s = pick(SY_SB), h = ghave(s);
+    const D = pick([["for two years","2年間"],["for three years","3年間"],["for a long time","長い間"],["since last year","去年から"],["since last month","先月から"]]);
+    const V = pick([["live","lives","lived","in Tomioka","富岡に住んでいます"],["know","knows","known","Tom","トムを知っています"],["play","plays","played","the piano","ピアノをひきます"],["study","studies","studied","English","英語を勉強します"],["like","likes","liked","soccer","サッカーが好きです"]]);
+    if(Math.random()<.2){ const c = SY_BC.find(x=>x.s==="busy"); return syR(syBe(s,c,0), syJaBe(s,c,0), [`${syE(D[0])} をつけて「ずっと」の文に`], `${gcap(s.e)} ${h} been ${c.s} ${D[0]}.`); }
+    const src = `${gcap(s.e)} ${s.p===3?V[1]:V[0]} ${V[3]}.`, ja = `${s.j}は${V[4]}。`;
+    if(Math.random()<.8) return syR(src, ja, [`${syE(D[0])} をつけて「ずっと」の文に`], `${gcap(s.e)} ${h} ${V[2]} ${V[3]} ${D[0]}.`);
+    return syR(src, ja, [`「どのくらいの間〜?」とたずねる文に(${syE("How long")})`], `How long ${h} ${s.e} ${V[2]} ${V[3]}?`); }},
+  {g:"中3", id:"sy-pass", t:"受け身(〜される)", m:"Tom uses this computer. → This computer is used by Tom.", f:()=>{
+    const A = pick([{e:"Tom",o:"Tom",p:3,j:"トム"},{e:"my mother",o:"my mother",p:3,j:"私の母"},{e:"he",o:"him",p:3,j:"彼"},{e:"she",o:"her",p:3,j:"彼女"},{e:"they",o:"them",p:9,j:"彼ら"},{e:"many people",o:"many people",p:9,j:"多くの人"}]);
+    const O = pick([["use","uses","used","used","this computer",0,"このコンピューターを使い"],["clean","cleans","cleaned","cleaned","this room",0,"この部屋をそうじし"],["make","makes","made","made","these cakes",1,"これらのケーキを作り"],
+      ["write","writes","wrote","written","this letter",0,"この手紙を書き"],["read","reads","read","read","this book",0,"この本を読み"],["wash","washes","washed","washed","these dishes",1,"これらの皿を洗い"],["sing","sings","sang","sung","this song",0,"この歌を歌い"],["paint","paints","painted","painted","this picture",0,"この絵を描き"]]);
+    const past = A.e==="many people" ? false : Math.random()<.4;
+    const vb = past ? O[2] : (A.p===3 ? O[1] : O[0]), be = past ? (O[5]?"were":"was") : (O[5]?"are":"is");
+    return syR(`${gcap(A.e)} ${vb} ${O[4]}.`, `${A.j}は${O[6]}${past?"ました":"ます"}。`, ["受け身の文に(〜される)"], `${gcap(O[4])} ${be} ${O[3]} by ${A.o}.`); }},
+  // ===== まとめ =====
+  {g:"まとめ", id:"sy-all", t:"👑 総まとめ(ぜんぶの中からランダム)", m:"中1〜中3の言いかえがまざって出る", f:()=>pick(SAY_DRILLS.filter(d=>d.id!=="sy-all")).f()}
+].map(d=>({...d, s:"英語", say:true}));
+SAY_DRILLS.forEach(d=>{ const f = d.f; d.f = ()=>{ const r = f(); r.from = d.id==="sy-all" ? (r.from||"") : d.t; return r; }; });
+
+/* 声・入力の判定:短縮形(isn't など)は、もとの形にそろえてから比べる */
+const SY_NUM = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
+const SY_PP = new Set(["lived","known","played","studied","wanted","liked","been","had","made","used","seen","done","gone","finished","cleaned","written","read","washed","sung","visited","eaten"]);
+function syNorm(x){
+  let t = String(x||"").normalize("NFKC").toLowerCase().replace(/[’‘`]/g,"'").replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim();
+  t = t.replace(/\b\d+\b/g, n => +n<=12 ? SY_NUM[+n] : n);
+  const w = t.split(" "), out = [];
+  for(let i=0; i<w.length; i++){
+    let v = w[i];
+    if(v==="cannot"){ out.push("can","not"); continue; }
+    if(v==="can't"){ out.push("can","not"); continue; }
+    if(v==="won't"){ out.push("will","not"); continue; }
+    if(/n't$/.test(v)){ out.push(v.slice(0,-3), "not"); continue; }
+    if(v==="i'm"){ out.push("i","am"); continue; }
+    let m;
+    if((m = /^(.+)'re$/.exec(v))){ out.push(m[1],"are"); continue; }
+    if((m = /^(.+)'ll$/.exec(v))){ out.push(m[1],"will"); continue; }
+    if((m = /^(.+)'ve$/.exec(v))){ out.push(m[1],"have"); continue; }
+    if((m = /^(.+)'s$/.exec(v))){
+      const nx = w[i+1]||""; out.push(m[1], SY_PP.has(nx) || (nx==="not" && SY_PP.has(w[i+2]||"")) ? "has" : "is"); continue; }
+    out.push(v.replace(/'/g,""));
+  }
+  return out.map(v=>{ if(v==="mic"||v==="mic's") return "mike"; const g = HOMO.find(h=>h.includes(v)); return g ? g[0] : v; }).join(" ");
+}
+function sayMatch(q, said){
+  const s = syNorm(said); if(!s) return false;
+  return [q.a, ...(q.alts||[])].some(a=>{ const t = syNorm(a); return s===t || (" "+s+" ").includes(" "+t+" "); });
+}
+const syPlain = h => String(h||"").replace(/<[^>]+>/g,"").replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+function makeSayQ(d){
+  const g = d.f();
+  return {math:true, say:true, d, q:{html:g.src}, srcText:syPlain(g.src), ja:g.ja, ops:g.ops, a:g.ans, alts:g.alts||[], from:g.from||d.t, input:"", typed:"", picked:null};
+}
+function sayJudge(q, ok){
+  if(!q || q.picked!==null) return;
+  q.ok = ok; q.picked = 0;
+  dmgOnAnswer(ok, {}, false, false);
+  if(!ok) quiz.wrong.push({key:"math::"+quiz.i, en:q.srcText + "【" + q.ops.map(syPlain).join("+") + "】", ja:q.a, subject:"英語", setTitle:q.from, sid:"math"});
+  render();
+  if(ok){ clearTimeout(rdNextT); rdNextT = setTimeout(()=>{ if(quiz && quiz.qs[quiz.i]===q && ui.view==="quiz"){ next(); const nq = rdCur(); if(nq) nq.rdFrom = rdLen; } }, 900); }
+  else setTimeout(()=>$("#nextBtn")?.focus({preventScroll:true}),0);
+}
+function sayType(){
+  const q = quiz && quiz.qs[quiz.i]; if(!q || !q.say || q.picked!==null) return;
+  const el = $("#sayIn"); if(el) q.typed = el.value;
+  if(!syNorm(q.typed)){ el && el.focus(); return; }
+  q.heard = q.typed.trim(); q.byKb = true;
+  if(sayMatch(q, q.typed)) return sayJudge(q, true);
+  q.tries = (q.tries||0) + 1;
+  if(q.tries>=3) return sayJudge(q, false);
+  render(); setTimeout(()=>$("#sayIn")?.focus(),0);
+}
+function viewSayQuiz(q, n, d, done){
+  const nextLabel = quiz.timed||quiz.i+1<n?"次へ":"結果を見る";
+  const ops = `<div class="sy-ops">${q.ops.map(o=>`<span class="sy-op">${o}</span>`).join("")}</div>`;
+  const srcCard = `<div class="sy-src"><span class="sy-lbl">もとの文</span><div class="sy-en-big">${q.q.html}</div><div class="sy-ja">${esc(q.ja||"")}</div></div>`;
+  if(done){
+    return header() + quizHead(n) + `<div class="card mcard sy-card ${q.ok?"okc":"ngc"}">
+      ${srcCard}${ops}
+      <span class="v" style="font-weight:900;font-size:20px;color:${q.ok?"var(--ok)":"var(--ng)"}">${q.ok?"言えた！":"答えはこう言うよ"}</span>
+      <div class="sy-ans">${esc(q.a)}</div>
+      ${canSpeak?`<button class="link" data-act="sysay">🔊 お手本を聞く</button>`:""}
+      ${q.heard?`<p class="spellmine">${q.byKb?"入力した文":"聞こえた声"}:${esc(q.heard)}</p>`:""}
+      ${q.ok?"":`<button class="primary nextbig" data-act="next" id="nextBtn">${nextLabel}</button>`}
+    </div>`;
+  }
+  if(q.rdFrom==null && rdRec) q.rdFrom = rdLen;
+  const on = !!rdRec, left = 3 - (q.tries||0);
+  const msg = q.rdErr&&!on ? `<span style="color:var(--ng)">${esc(q.rdErr)}</span>` : q.heard ? `「${esc(q.heard)}」${q.byKb?"":"に聞こえたよ"}。ちがうみたい…あと${left}回` : on ? "どうぞ！ 言いかえた文を言おう" : "一度押せば、つぎの問題も聞きっぱなし";
+  return header() + quizHead(n) + `<div class="card sy-card">
+      ${srcCard}
+      <span class="dir">しばり</span>${ops}
+      <button class="rdmic ${on?"on":""}" data-act="rdmic">${on?"🎙️ 聞いてるよ(押すと止まる)":"🎤 押して言う"}</button>
+      <p class="rdmsg" id="rdmsg">${msg}</p>
+      ${ui.sayKb||!SRC?`<div class="sy-kb"><input id="sayIn" value="${esc(q.typed||"")}" placeholder="英文を入力" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" lang="en" inputmode="latin"><button class="primary" data-act="sytype">答える</button></div>`:""}
+    </div>
+    ${q.rdErr&&!on?rdNoteHtml():""}
+    <p class="kbd">${SRC?`<button class="link" data-act="sykb">${ui.sayKb?"⌨️ 入力をしまう":"⌨️ マイクが使えないときは入力"}</button>　`:""}<button class="link" data-act="sypass">わからない(答えを見る)</button>　<button class="link" data-act="quit">やめる</button></p>`;
+}
+/* 話す文法のホーム */
+function sayBest(id){ return user()?.math?.[id] || null; }
+function viewSayHome(){
+  const sel = ui.sdrill && MATH_BY[ui.sdrill] && MATH_BY[ui.sdrill].say ? MATH_BY[ui.sdrill] : null;
+  const nClear = SAY_DRILLS.filter(d=>sayBest(d.id)?.clear).length;
+  const groups = [...new Set(SAY_DRILLS.map(d=>d.g))];
+  return `<div class="sy-intro"><b>🎤 話す文法 ― 言いかえチャレンジ</b>
+      <span>もとの文を、「しばり」どおりに言いかえて声で言おう。文は毎回ちがうよ。10問中9問できたらステージクリア⭐</span>
+      <span class="sy-prog">クリア <b>${nClear}</b> / ${SAY_DRILLS.length}</span></div>
+    ${!SRC?`<p class="note" style="color:var(--ng)">このブラウザでは音声認識が使えないので、キーボードで答えます(声で答えるには Chrome、iPhone・iPad は Safari で開いてね)。</p>`:rdNoteHtml()}
+    <div><p class="label">ステージを選ぶ</p>
+    ${groups.map(g=>`<div class="ghead"><span>${esc(g)}</span></div><div class="sets">${SAY_DRILLS.filter(d=>d.g===g).map(d=>{ const b=sayBest(d.id), on=ui.sdrill===d.id; return `
+      <button class="set mset ${on?"on":""}" data-act="sdrill" data-v="${d.id}">
+        <span class="mradio" aria-hidden="true">${b&&b.clear?"⭐":on?"●":"○"}</span>
+        <span><span class="t">${esc(d.t)}</span><span class="m sy-ex">${esc(d.m)}</span></span>
+        <span class="stat">${b&&b.t60?`1分ベスト<br><b>${b.t60}</b>問`:b&&b.clear?"クリア":""}</span>
+      </button>`; }).join("")}</div>`).join("")}</div>
+    ${mathOpts(sel, "systart")}`;
+}
+
+const MATH_BY = Object.fromEntries([...MATH_DRILLS, ...KD, ...SAY_DRILLS].map(d=>[d.id,d]));
 /* ---------- 期末対策の画面 ---------- */
 const KSUB = "期末対策";
 function kimUser(){ const u = user(); return u ? (u.kim ||= {}) : (ui.kimTmp ||= {}); }
@@ -12427,7 +12696,7 @@ function viewMathHome(){
     </div>
     <div class="startbar"><span class="sum">${sel?esc(sel.t):"ドリルを選んでください"}</span><button class="primary" data-act="mstart" ${sel?"":"disabled"}>スタート</button></div>`;
 }
-function makeMathQ(d){ const [q,a,hint,ch,ex] = d.f(); return {math:true, d, q, a:String(a), hint, ch: ch ? shuf(ch) : null, ex, input:"", picked:null}; }
+function makeMathQ(d){ if(d.say) return makeSayQ(d); const [q,a,hint,ch,ex] = d.f(); return {math:true, d, q, a:String(a), hint, ch: ch ? shuf(ch) : null, ex, input:"", picked:null}; }
 function startKim(ids, limit=ui.mlimit){
   const ds = ids.map(x=>MATH_BY[x]).filter(Boolean); if(!ds.length) return;
   const timed = limit.startsWith("t"), n = timed ? 30 : +limit.slice(1);
@@ -12457,6 +12726,7 @@ function mathQText(q){
 function viewMathQuiz(){
   const q = quiz.qs[quiz.i], n = quiz.qs.length, d = q.d;
   const done = q.picked!==null;
+  if(d.say) return viewSayQuiz(q, n, d, done);
   if(d.kim) return viewKimQuiz(q, n, d, done);
   // 4列のテンキー:OKを右下に大きく置き、スクロールなしで答えを送れるようにする
   const ex = d.frac?"/":d.rem?"…":d.dec?".":"";
@@ -12532,6 +12802,7 @@ function saveMathBest(){
   const done = quiz.qs.filter(q=>q.picked!==null).length, ok = done - quiz.wrong.length;
   if(!quiz.drill) return;
   const b = (u.math ||= {})[quiz.drill] ||= {};
+  if(quiz.say && !quiz.timed && done>=10 && ok>=done*0.9) b.clear = true;   // 話す文法:10問中9問(9割)できたらステージクリア
   if(quiz.timed && quiz.sec===60) b.t60 = Math.max(b.t60||0, ok);
   if(quiz.timed && quiz.sec===180) b.t180 = Math.max(b.t180||0, ok);
   if(quiz.timed && quiz.sec===300) b.t300 = Math.max(b.t300||0, ok);
@@ -13035,7 +13306,7 @@ function modeLabels(S){
   if(st.length>1 && ui.subject!=="英語") return [["en2ja","表 → 裏(読み・意味)"],["ja2en","裏 → 表(書き・言葉)"],["mix","まぜる"]];
   return S.modes;
 }
-const SUBJECTS = [...Object.keys(SUBJ).filter(k => SETS.some(s=>s.subject===k)), "算数", "期末対策"];
+const SUBJECTS = [...Object.keys(SUBJ).filter(k => SETS.some(s=>s.subject===k)), "算数", "話す文法", "期末対策"];
 const sj = name => SUBJ[name] || TERM_SUBJ;
 const toKata = s => String(s).replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0)+0x60));
 const isOrderSet = sid => /^ord-/.test(sid);
@@ -13053,7 +13324,7 @@ function load(){ try{ const r = localStorage.getItem(STORE_KEY); if(r) mem = JSO
 function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(mem)); }catch(e){} }
 load();
 
-const ui = {mlimit:"n10", mdrill:null, view:"home", tab:"sets", subject:(mem.subject==="算数"||mem.subject==="期末対策"||(SUBJ[mem.subject]&&SETS.some(s=>s.subject===mem.subject)))?mem.subject:"英語", course:null, group:null, selected:new Set(), openChap:new Set(), mode:"en2ja", fmode:"mix", limit:"n10"};
+const ui = {mlimit:"n10", mdrill:null, view:"home", tab:"sets", subject:(mem.subject==="算数"||mem.subject==="話す文法"||mem.subject==="期末対策"||(SUBJ[mem.subject]&&SETS.some(s=>s.subject===mem.subject)))?mem.subject:"英語", course:null, group:null, selected:new Set(), openChap:new Set(), mode:"en2ja", fmode:"mix", limit:"n10"};
 let timerId = null;
 let quiz = null;
 
@@ -13599,7 +13870,7 @@ function viewHome(){
     body = `<section class="panel" style="display:flex;flex-direction:column;gap:14px">
       <div class="subjects" role="group" aria-label="教科">${SUBJECTS.map(k=>{const due=allWords.filter(w=>w.subject===k&&isDue(w.key)).length;return `<button class="subj" aria-pressed="${ui.subject===k}" data-act="subject" data-s="${esc(k)}">${esc(k)}${due?`<i>${due}</i>`:""}</button>`}).join("")}</div>
       ${ui.name && !JUKU ? manaPanel() + badgePanel() : ""}
-      ${ui.subject==="期末対策" ? viewKimatsuHome() : ui.subject==="算数" ? viewMathHome() : `      <div><p class="label">区分</p><div class="filters">${courses.map(c=>{const n=SS.filter(s=>s.course===c&&setDone(s)).length;const k=SS.filter(s=>s.course===c&&ui.selected.has(s.id)).length;return `<button class="chip big" aria-pressed="${ui.course===c}" data-act="course" data-c="${esc(c)}">${esc(c)}${k?`<span class="sel-n" title="選んでいるセット">✓${k}</span>`:""}${n?`<span class="maru-n">${n}</span>`:""}</button>`}).join("")}</div></div>
+      ${ui.subject==="期末対策" ? viewKimatsuHome() : ui.subject==="算数" ? viewMathHome() : ui.subject==="話す文法" ? viewSayHome() : `      <div><p class="label">区分</p><div class="filters">${courses.map(c=>{const n=SS.filter(s=>s.course===c&&setDone(s)).length;const k=SS.filter(s=>s.course===c&&ui.selected.has(s.id)).length;return `<button class="chip big" aria-pressed="${ui.course===c}" data-act="course" data-c="${esc(c)}">${esc(c)}${k?`<span class="sel-n" title="選んでいるセット">✓${k}</span>`:""}${n?`<span class="maru-n">${n}</span>`:""}</button>`}).join("")}</div></div>
       ${ui.course==="英検 第1問" ? viewGenPanel() : ""}
       ${selBox(S)}
       ${!ui.course?`<p class="empty">まず区分を選んでください。</p>`:groups.length>1?`<div><p class="label">${esc(S.groupLabel)}</p><div class="filters">${groups.map(g=>{const n=inCourse.filter(s=>s.group===g&&setDone(s)).length;const k=inCourse.filter(s=>s.group===g&&ui.selected.has(s.id)).length;return `<button class="chip" aria-pressed="${ui.group===g}" data-act="group" data-g="${esc(g)}">${esc(g)}${k?`<span class="sel-n" title="選んでいるセット">✓${k}</span>`:""}${n?`<span class="maru-n">${n}</span>`:""}</button>`}).join("")}</div></div>`:""}
@@ -14447,7 +14718,7 @@ const RD_UA = navigator.userAgent || "";
 const RD_ANDROID = /Android/i.test(RD_UA);
 const RD_INAPP = /\bLine\/|FBAN|FBAV|Instagram|; wv\)/i.test(RD_UA);
 let rdFails = 0, rdT0 = 0, rdGot = false;
-function rdCur(){ const q = quiz && ui.view==="quiz" && quiz.qs[quiz.i]; return q && q.read ? q : null; }
+function rdCur(){ const q = quiz && ui.view==="quiz" && quiz.qs[quiz.i]; return q && (q.read || q.say) ? q : null; }
 function rdStop(){ rdWant = false; clearTimeout(rdNextT); if(rdRec){ const r = rdRec; rdRec = null; try{ r.abort(); }catch(e){} } }
 function rdMsg(txt){ const el = $("#rdmsg"); if(el) el.textContent = txt; }
 /* アプリの中のブラウザから、ふつうのブラウザ(Chrome)で開きなおすリンク */
@@ -14493,10 +14764,11 @@ function rdStart(){
     for(let i = Math.max(e.resultIndex, q.rdFrom); i < e.results.length; i++){
       const res = e.results[i], alts = [];
       for(let k=0; k<res.length; k++) alts.push(res[k].transcript);
-      if(alts.some(a=>rdMatch(q.w.en, a))){ q.rdFrom = e.results.length; q.heard = alts.find(a=>rdMatch(q.w.en,a)) || alts[0]; return rdHit(q); }
+      const hit = a => q.say ? sayMatch(q, a) : rdMatch(q.w.en, a);
+      if(alts.some(hit)){ q.rdFrom = e.results.length; q.heard = alts.find(hit) || alts[0]; q.byKb = false; return q.say ? sayJudge(q, true) : rdHit(q); }
       if(res.isFinal && alts[0].trim()){
-        q.rdFrom = i + 1; q.heard = alts[0].trim(); q.tries = (q.tries||0) + 1;
-        if(q.tries>=3) return judge(q, false, 0);
+        q.rdFrom = i + 1; q.heard = alts[0].trim(); q.byKb = false; q.tries = (q.tries||0) + 1;
+        if(q.tries>=3) return q.say ? sayJudge(q, false) : judge(q, false, 0);
         render(); return;
       }
       if(!res.isFinal) rdMsg("…" + alts[0].trim());
@@ -14665,7 +14937,7 @@ function logQuiz(){
   const entry = {
     action:"log", id: Date.now().toString(36)+Math.random().toString(36).slice(2,8),
     ts: Date.now(), name: ui.name, label: onlyEn ? quiz.label : `【${subjs.join("・")}】${quiz.label}`,
-    mode: (()=>{ if(quiz.math) return quiz.subj ? "期末対策" : "暗算"; if(quiz.qs.every(q=>q.order)) return "並び替え"; if(quiz.qs.every(q=>q.fill)) return "空所補充";
+    mode: (()=>{ if(quiz.math) return quiz.say ? "話す文法(声)" : quiz.subj ? "期末対策" : "暗算"; if(quiz.qs.every(q=>q.order)) return "並び替え"; if(quiz.qs.every(q=>q.fill)) return "空所補充";
       if(!onlyEn && subjs.length===1) return (sjw(quiz.pool[0]).modes.find(m=>m[0]===ui.mode)||[,ui.mode])[1];
       const f=quiz.qs.some(q=>q.form), o=quiz.qs.some(q=>!q.form);
       const fm=({spell:"つづり4択",blank:"1文字うめ",mix:"つづり4択+1文字"})[ui.fmode];
@@ -15211,7 +15483,8 @@ function gpGo(words){
   if(SKILLS[dir]){ ui.subject = "英語"; words = skillOnly(words); }   // 読む・書く・ならべるは、声に出せる・書ける英単語だけで出す
   let qs;
   const build = () => { const out = []; while(out.length < 400){ out.push(...shuffle(words).map(makeQuestion)); if(!words.length) break; } return out; };
-  try{ qs = R.mode==="same" ? gpWithSeed(R.seed, build) : build(); } finally { ui.mode = keepMode; ui.subject = keepSubj; }
+  try{ qs = build(); }   // 「みんな同じ問題」でも、出る順番はひとりずつバラバラ(となりの声を聞いてまねするだけでは解けないように)
+   finally { ui.mode = keepMode; ui.subject = keepSubj; }
   stopTimer(); sendState = ["",""];
   quiz = {label:"🏁 マル単GP", pool:words, qs, i:0, wrong:[], timed:true, sec:R.sec, startedAt:Date.now(),
     endAt: R.endAt - GPX.off, doneBefore:new Set(SETS.filter(setDone).map(s=>s.id)),
@@ -15322,7 +15595,7 @@ function viewGPHome(){
         <div><p class="label">問題</p><div class="seg">
           <button aria-pressed="${F.mode==="same"}" data-act="gpmode" data-v="same">みんな同じ問題</button>
           <button aria-pressed="${F.mode==="free"}" data-act="gpmode" data-v="free">それぞれ別の問題</button></div>
-          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が同じ順番で出ます(いま <b>${nSel}</b> セット選択中)。出題のしかたは、下で選べます。` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
+          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が出ます。ただし出る順番はひとりずつバラバラ(となりの声をまねできないように)。いま <b>${nSel}</b> セット選択中。出題のしかたは、下で選べます。` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
         <div><p class="label">出題のしかた</p><div class="seg" style="flex-wrap:wrap">${[["en2ja","英→日"],["ja2en","日→英"],["mix","まぜる"],["read","🎤 読む(声に出す)"],["spell","✍️ 書く"],["tiles","🔤 ならべる"]].map(([v,l])=>`<button aria-pressed="${gpCreateDir()===v}" data-act="gpdir" data-v="${v}">${l}</button>`).join("")}</div>
           ${gpCreateDir()==="read"?`<p class="note" style="margin:6px 0 0">🎤 英単語を見て、声に出して読んだら正解。スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:SKILLS[gpCreateDir()]?`<p class="note" style="margin:6px 0 0">英単語で出題します(英語以外の語は4択)。</p>`:""}</div>
         <div><p class="label">時間</p><div class="seg">${mins.map(([v,l])=>`<button aria-pressed="${F.sec===v}" data-act="gpsec" data-v="${v}">${l}</button>`).join("")}</div></div>
@@ -15560,6 +15833,12 @@ document.addEventListener("click", async e=>{
   else if(a==="untile"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.tl && q.picked===null){ q.placed.pop(); render(); } }
   else if(a==="tclr"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.tl && q.picked===null){ q.placed = []; render(); } }
   else if(a==="rdmic"){ rdListen(); }
+  else if(a==="sdrill"){ ui.sdrill=b.dataset.v; render(); }
+  else if(a==="systart"){ if(ui.sdrill){ startMath(ui.sdrill); if(quiz) quiz.say = true; } }
+  else if(a==="sytype"){ sayType(); }
+  else if(a==="sykb"){ ui.sayKb = !ui.sayKb; render(); if(ui.sayKb) setTimeout(()=>$("#sayIn")?.focus(),0); }
+  else if(a==="sypass"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.say && q.picked===null){ q.tries = 3; sayJudge(q, false); } }
+  else if(a==="sysay"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.say) speak(q.a, false); }
   else if(a==="rdtest"){ rdTest(); }
   else if(a==="rdpass"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.read && q.picked===null){ judge(q, false, 0); } }
   else if(a==="fmode"){ ui.fmode=b.dataset.v; render(); }
@@ -15628,6 +15907,7 @@ document.addEventListener("keydown", e=>{
   if(quiz && quiz.math){
     const q=quiz.qs[quiz.i];
     if(q.picked!==null){ if(e.key==="Enter" && document.activeElement?.id!=="nextBtn"){ e.preventDefault(); next(); } return; }
+    if(q.say){ if(e.key==="Enter" && e.target && e.target.id==="sayIn" && !e.isComposing && e.keyCode!==229){ e.preventDefault(); sayType(); } return; }
     if(q.ch){ if(/^[1-4]$/.test(e.key) && +e.key<=q.ch.length) mathChoice(+e.key-1); return; }
     if(/^[0-9]$/.test(e.key)) mathKey(e.key);
     else if(e.key==="-" && q.d.neg) mathKey("-");
@@ -15650,6 +15930,7 @@ let dexTimer=null;
 document.addEventListener("input", e=>{
   if(e.target.id==="dexQ"){ ui.dq=e.target.value; ui.dn=DEX_PAGE; clearTimeout(dexTimer); dexTimer=setTimeout(renderDex,150); return; }
   if(e.target.id==="spellIn"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.spell && q.picked===null) q.typed = e.target.value; return; }
+  if(e.target.id==="sayIn"){ const q = quiz && quiz.qs[quiz.i]; if(q && q.say && q.picked===null) q.typed = e.target.value; return; }
   if(e.target.id!=="blankIn" || e.isComposing) return;
   if(answerBlank(e.target.value)===false) e.target.value="";
 });
