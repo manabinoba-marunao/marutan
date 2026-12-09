@@ -12622,6 +12622,11 @@ function syNorm(x){
   }
   return out.map(v=>{ if(v==="mic"||v==="mic's") return "mike"; const g = HOMO.find(h=>h.includes(v)); return g ? g[0] : v; }).join(" ");
 }
+/* まわりの声か、本人の答えかを見分ける:正解の文の語が半分以上入っていなければ「まわりの声」とみなし、回数に数えない */
+function sayNear(q, said){
+  const s = new Set(syNorm(said).split(" ").filter(Boolean)); if(!s.size) return false;
+  return [q.a, ...(q.alts||[])].some(a=>{ const t = syNorm(a).split(" ").filter(Boolean); return t.length && t.filter(v=>s.has(v)).length / t.length >= 0.5; });
+}
 function sayMatch(q, said){
   const s = syNorm(said); if(!s) return false;
   return [q.a, ...(q.alts||[])].some(a=>{ const t = syNorm(a); return s===t || (" "+s+" ").includes(" "+t+" "); });
@@ -12666,7 +12671,7 @@ function viewSayQuiz(q, n, d, done){
   }
   if(q.rdFrom==null && rdRec) q.rdFrom = rdLen;
   const on = !!rdRec, left = 3 - (q.tries||0);
-  const msg = q.rdErr&&!on ? `<span style="color:var(--ng)">${esc(q.rdErr)}</span>` : q.heard ? `「${esc(q.heard)}」${q.byKb?"":"に聞こえたよ"}。ちがうみたい…あと${left}回` : on ? "どうぞ！ 言いかえた文を言おう" : "一度押せば、つぎの問題も聞きっぱなし";
+  const msg = q.rdErr&&!on ? `<span style="color:var(--ng)">${esc(q.rdErr)}</span>` : q.noise&&on ? `「${esc(q.noise)}」…まわりの声かも？ スマホを口に近づけて、もう一度(回数には数えないよ)` : q.heard ? `「${esc(q.heard)}」${q.byKb?"":"に聞こえたよ"}。ちがうみたい…あと${left}回` : on ? "どうぞ！ 言いかえた文を言おう" : "一度押せば、つぎの問題も聞きっぱなし";
   return header() + quizHead(n) + `<div class="card sy-card">
       ${srcCard}
       <span class="dir">しばり</span>${ops}
@@ -14834,13 +14839,35 @@ function rdNoteHtml(){
 function rdErrText(err){
   if(err==="not-allowed" || err==="service-not-allowed") return RD_INAPP ? "このアプリの中ではマイクが使えません。下の「Chromeで開きなおす」から開いてね。" : "マイクが使えません。ブラウザの設定でマイクを「許可」にしてね。";
   if(err==="audio-capture") return "マイクが見つかりません。ほかのアプリがマイクを使っていないか確かめてね。";
-  if(err==="network") return "音声認識にはインターネットが必要です。通信を確かめてね。";
+  if(err==="network") return navigator.onLine===false ? "インターネットにつながっていません。Wi-Fiを確かめてね。" : "音声認識のサーバーにつながりませんでした(ネットはつながっています)。" + (RD_ANDROID ? "Googleアプリを最新にするか、Chromeで開きなおしてね。" : "ページを読みこみ直してね。");
+  if(err==="silent") return "この端末では音声認識が動きませんでした。" + (RD_ANDROID ? "Googleアプリが入っていない・止まっている端末では使えません。" : "") + "下の入力欄で答えてね。";
   if(err==="language-not-supported") return "この端末では英語の音声認識が使えません。Googleアプリ(音声入力)を最新にしてね。";
   return "音声認識がうまく動きません。" + (RD_ANDROID ? "Chromeで開きなおすか、Googleアプリを最新にしてね。" : "ページを読みこみ直してね。");
 }
+/* ネットの音声認識がだめなとき、端末の中だけで聞き取れるか(新しいChrome/Edgeのみ)ためす */
+let rdLocal = false, rdLocalTried = false;
+async function rdTryLocal(){
+  if(rdLocalTried || !SRC || typeof SRC.available!=="function") return false;
+  rdLocalTried = true;
+  try{
+    const o = {langs:["en-US"], processLocally:true};
+    let a = await SRC.available(o);
+    if(a==="downloadable" || a==="downloading"){ rdMsg("端末の中で聞き取れるよう準備中…"); if(await SRC.install(o)) a = "available"; }
+    if(a==="available"){ rdLocal = true; return true; }
+  }catch(e){}
+  return false;
+}
 function rdFail(err){
   rdWant = false; rdRec = null;
-  const q = rdCur(); if(q && q.picked===null){ q.heard = ""; q.rdErr = rdErrText(err); }
+  if((err==="network" || err==="silent") && !rdLocal){
+    rdTryLocal().then(ok=>{ if(ok && rdCur()){ rdFails = 0; rdWant = true; rdStart(); render(); } else rdShowFail(err); });
+    return;
+  }
+  rdShowFail(err);
+}
+function rdShowFail(err){
+  rdWant = false; rdRec = null;
+  const q = rdCur(); if(q && q.picked===null){ q.heard = ""; q.rdErr = rdErrText(err); if(q.say){ ui.sayKb = true; setTimeout(()=>$("#sayIn")?.focus(),0); } }
   render();
 }
 function rdListen(){
@@ -14854,6 +14881,7 @@ function rdStart(){
   const r = new SRC();
   // Android の Chrome は continuous(聞きっぱなし)だと結果が重なったり、すぐ止まったりするので、1回ずつ聞いて自動でつなぎなおす
   r.lang = "en-US"; r.continuous = !RD_ANDROID; r.interimResults = true; r.maxAlternatives = 5;
+  if(rdLocal) try{ r.processLocally = true; }catch(e){}
   rdRec = r; rdLen = 0; rdT0 = Date.now(); rdGot = false;
   const q0 = rdCur(); if(q0) q0.rdFrom = 0;
   r.onresult = e => {
@@ -14866,7 +14894,9 @@ function rdStart(){
       const hit = a => q.say ? sayMatch(q, a) : rdMatch(q.w.en, a);
       if(alts.some(hit)){ q.rdFrom = e.results.length; q.heard = alts.find(hit) || alts[0]; q.byKb = false; return q.say ? sayJudge(q, true) : rdHit(q); }
       if(res.isFinal && alts[0].trim()){
-        q.rdFrom = i + 1; q.heard = alts[0].trim(); q.byKb = false; q.tries = (q.tries||0) + 1;
+        q.rdFrom = i + 1;
+        if(q.say && !alts.some(a=>sayNear(q, a))){ q.noise = alts[0].trim(); render(); return; }   // まわりの声 → 回数に数えない
+        q.noise = ""; q.heard = alts[0].trim(); q.byKb = false; q.tries = (q.tries||0) + 1;
         if(q.tries>=3) return q.say ? sayJudge(q, false) : judge(q, false, 0);
         render(); return;
       }
@@ -14885,7 +14915,7 @@ function rdStart(){
   r.onend = () => {
     if(rdRec!==r) return; rdRec = null;
     if(!rdWant || !rdCur()){ rdWant = false; return render(); }
-    if(!rdGot && Date.now() - rdT0 < 1500){ if(++rdFails >= 4) return rdFail(r.rdErr || "network"); }
+    if(!rdGot && Date.now() - rdT0 < 1500){ if(++rdFails >= 4) return rdFail(r.rdErr || "silent"); }
     else if(rdGot) rdFails = 0;
     setTimeout(()=>{ if(rdWant && !rdRec && rdCur()){ try{ rdStart(); }catch(err){ rdFail("start"); } } }, RD_ANDROID ? 250 : 0);
   };
