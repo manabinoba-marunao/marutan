@@ -767,6 +767,10 @@ header.top.slim .who{font-size:12px;gap:6px;white-space:nowrap;overflow:hidden}
 /* ==== マル単GP ==== */
 .gp-box{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
 .gp-box summary{cursor:pointer;list-style:revert}
+.gp-picked{border:2px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:10px 12px}.gp-picked.none{border:2px dashed var(--line);background:none}
+.gp-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.gp-tags button{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--surface);text-align:left}.gp-tags small{opacity:.65;margin-right:5px}.gp-tags b{color:var(--ng);margin-left:3px}
+.gp-pick .label{margin-top:10px}.gp-sets button{text-align:left}.gp-fixed{margin:0;font-weight:700}
+.gp-what{margin:10px auto 0;max-width:620px;text-align:center}.gp-what>div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:5px}.gp-what>div span{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .gp-code-in{font-size:24px;font-weight:800;letter-spacing:.3em;width:8.5em;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--surface);color:var(--ink);text-align:center}
 .gp-err{margin:0;padding:8px 12px;border-radius:10px;background:#FDECEC;color:#9B1C1C;font-size:14px}
 .gp-main{max-width:760px;margin:0 auto;padding:16px}
@@ -16150,7 +16154,7 @@ function jukuAutoLogin(){
    点数:正解 +10/まちがい −5/5問連続正解ごとにボーナス +10(0点より下にはならない) */
 const GP_PT = {ok:10, ng:-5, combo:5, comboBonus:10};
 const GPX = {code:"", host:"", pid:"", name:"", room:null, off:0, timer:null, err:"", busy:false,
-  form:{mode:"same", sec:300, code:"", dir:"", kind:"word", drills:[]}, sentAt:0, final:null, whistled:false, phase:""};
+  form:{mode:"same", sec:300, code:"", dir:"", kind:"word", drills:[], sets:[], touched:false, subj:"", course:"", grp:""}, sentAt:0, final:null, whistled:false, phase:""};
 (function(){ const c = (new URLSearchParams(location.search).get("gp") || "").replace(/\D/g,""); if(c){ GPX.form.code = c.slice(0,4); ui.tab = "gp"; } })();
 async function gpApi(action, body={}){
   try{
@@ -16200,9 +16204,9 @@ async function gpCreate(){
     GPX.code = j.code; GPX.host = j.host; GPX.room = j.room; GPX.phase = "host"; ui.view = "gp"; render(); gpPoll(2500);
     return;
   }
-  const sets = GPX.form.mode==="same" ? [...ui.selected] : [];
-  if(GPX.form.mode==="same" && !sets.length){ GPX.err = "先に「セットを選ぶ」タブで、出題するセットを選んでください"; return render(); }
-  const titles = SETS.filter(s=>ui.selected.has(s.id)).map(s=>s.title);
+  const picked = GPX.form.mode==="same" ? gpPickedSets() : [], sets = picked.map(x=>x.id);
+  if(GPX.form.mode==="same" && !sets.length){ GPX.err = "出題するセットを、下の「問題をえらぶ」から選んでください"; return render(); }
+  const titles = picked.map(s=>s.title);
   const dir = gpCreateDir();
   let title = GPX.form.mode==="same" ? (titles.length>1 ? `${titles[0]} ほか${titles.length-1}セット` : titles[0]) : "それぞれ選んだセット";
   if(SKILLS[dir]) title = `${SKILLS[dir].ic} ${title}`;   // 読む・書く・ならべるの回は、題名の頭に印(GASが dir を受けつけなくても、ここから読みとれる)
@@ -16270,7 +16274,34 @@ function gpHostTick(){
 
 /* ---- 生徒:一斉スタート ---- */
 /* GPの出題のしかた:英→日などの4択に加えて、英語なら 🎤読む・✍️書く・🔤ならべる もGPで競える */
-function gpCreateDir(){ if(GPX.form.dir) return GPX.form.dir; return SKILLS[ui.mode] ? (ui.subject==="英語" ? ui.mode : "ja2en") : (ui.mode || "en2ja"); }
+/* 出題のしかたは、選んだセットに合わせて変える(雑学なら「問題 → 答え」だけ、理科なら「用語 → 意味」など) */
+const GP_SKILL_MODES = [["read","🎤 読む(声に出す)"],["spell","✍️ 書く"],["tiles","🔤 ならべる"]];
+function gpModesFor(sets){
+  // 向きのないセット(並び替え・穴うめ・不規則動詞など)は、出し方が決まっている
+  const ds = sets.filter(x=>!isOrderSet(x.id) && !isFillSet(x.id) && !isFormSet(x.id));
+  if(!ds.length) return [];
+  const uniq = [...new Map(ds.map(x=>{ const m = ((x.style && STYLES[x.style]) || sj(x.subject)).modes; return [JSON.stringify(m), m]; })).values()];
+  const two = uniq.filter(m=>m.length>1);
+  let out = !two.length ? uniq[0] : uniq.length===1 ? uniq[0] : [["en2ja","表 → 裏(英→日・用語→意味など)"],["ja2en","裏 → 表(日→英・意味→用語など)"],["mix","まぜる"]];
+  if(ds.every(x=>x.subject==="英語" && !x.style)) out = [...out, ...GP_SKILL_MODES];
+  return out;
+}
+const GP_FREE_MODES = [["en2ja","表 → 裏(英→日・用語→意味など)"],["ja2en","裏 → 表(日→英・意味→用語など)"],["mix","まぜる"], ...GP_SKILL_MODES];
+function gpPickedSets(){ const F = GPX.form; if(!F.touched) F.sets = [...ui.selected]; const on = new Set(F.sets); return SETS.filter(x=>on.has(x.id)); }
+function gpFormModes(){ return GPX.form.mode==="free" ? GP_FREE_MODES : gpModesFor(gpPickedSets()); }
+function gpCreateDir(){
+  const ms = gpFormModes(), ok = v => ms.some(m=>m[0]===v);
+  return ok(GPX.form.dir) ? GPX.form.dir : !GPX.form.dir && ok(ui.mode) ? ui.mode : "en2ja";
+}
+/* 部屋の画面に出す「何が・どう出るか」 */
+function gpRoomDetail(R){
+  if(!R || R.mode!=="same") return "";
+  const mids = gpMathIds(R);
+  const names = mids ? mids.map(x=>MATH_BY[x].t) : SETS.filter(x=>(R.sets||[]).includes(x.id)).map(x=>x.title);
+  if(!names.length) return "";
+  const m = mids ? null : gpModesFor(SETS.filter(x=>(R.sets||[]).includes(x.id))).find(x=>x[0]===gpDir(R));
+  return `<div class="gp-what"><span class="note">出る問題${m?`(${esc(m[1])})`:""}</span><div>${names.slice(0,12).map(n=>`<span>${esc(n)}</span>`).join("")}${names.length>12?`<span>ほか${names.length-12}</span>`:""}</div></div>`;
+}
 function gpDir(R){
   if(SKILLS[R.dir]) return R.dir;
   const t = String(R.title||""), k = Object.keys(SKILLS).find(x=>t.startsWith(SKILLS[x].ic+" "));
@@ -16411,8 +16442,30 @@ function gpDrillPick(F){
     ${groups.map(g=>`<div class="ghead"><span>${esc(g)}</span></div><div class="gp-drills">${ds.filter(d=>d.g===g).map(d=>`<button aria-pressed="${F.drills.includes(d.id)}" data-act="gpdrill" data-v="${d.id}">${esc(d.t)}</button>`).join("")}</div>`).join("")}
     ${F.kind==="say"?`<p class="note" style="margin:6px 0 0">🎤 スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:""}</div>`;
 }
+/* 単語のGP:この画面の中で、教科 → 区分 → 級・単元 → セット と選べる(教科をまたいでもOK) */
+function gpSetPick(F){
+  const sel = gpPickedSets(), on = new Set(sel.map(x=>x.id));
+  const subs = Object.keys(SUBJ).filter(k=>SETS.some(x=>x.subject===k));
+  if(!subs.includes(F.subj)) F.subj = sel[0] ? sel[0].subject : subs.includes(ui.subject) ? ui.subject : subs[0];
+  const SS = SETS.filter(x=>x.subject===F.subj), courses = [...new Set(SS.map(x=>x.course))];
+  if(!courses.includes(F.course)) F.course = (sel.find(x=>x.subject===F.subj)||{}).course || (courses.length===1 ? courses[0] : "");
+  const inC = SS.filter(x=>x.course===F.course), groups = [...new Set(inC.map(x=>x.group))];
+  if(!groups.includes(F.grp)) F.grp = (sel.find(x=>x.subject===F.subj && x.course===F.course)||{}).group || (groups.length===1 ? groups[0] : "");
+  const gs = inC.filter(x=>x.group===F.grp);
+  const n = f => { const k = sel.filter(f).length; return k ? ` <span class="sel-n">✓${k}</span>` : ""; };
+  const words = allWords.filter(w=>on.has(w.sid)).length, unit = [...new Set(sel.map(x=>x.subject))].join()==="英語" ? "語" : "問";
+  return `<div class="gp-picked ${sel.length?"":"none"}">
+      <div class="ghead" style="margin:0"><span>${sel.length?`✅ 選んでいる問題:${sel.length}セット・${words}${unit}`:"まだ問題を選んでいません"}</span>${sel.length?`<button class="link" data-act="gpsetclear">ぜんぶ外す</button>`:""}</div>
+      ${sel.length?`<div class="gp-tags">${sel.map(x=>`<button data-act="gpset" data-v="${esc(x.id)}" aria-label="${esc(x.title)}を外す"><small>${esc(x.subject)}</small>${esc(x.title)} <b>×</b></button>`).join("")}</div>`:`<p class="note" style="margin:4px 0 0">下から、教科 → 区分 → セット の順に押してね</p>`}</div>
+    <div class="gp-pick"><p class="label">問題をえらぶ(いくつでも・教科をまたいでもOK)</p>
+      <div class="filters">${subs.map(k=>`<button class="chip big" aria-pressed="${F.subj===k}" data-act="gpsubj" data-v="${esc(k)}">${esc(k)}${n(x=>x.subject===k)}</button>`).join("")}</div>
+      ${courses.length>1?`<p class="label">区分</p><div class="filters">${courses.map(c=>`<button class="chip" aria-pressed="${F.course===c}" data-act="gpcourse" data-v="${esc(c)}">${esc(c)}${n(x=>x.subject===F.subj&&x.course===c)}</button>`).join("")}</div>`:""}
+      ${F.course&&groups.length>1?`<p class="label">${esc(sj(F.subj).groupLabel)}</p><div class="filters">${groups.map(g=>`<button class="chip" aria-pressed="${F.grp===g}" data-act="gpgrp" data-v="${esc(g)}">${esc(g)}${n(x=>x.subject===F.subj&&x.course===F.course&&x.group===g)}</button>`).join("")}</div>`:""}
+      ${gs.length?`<div class="ghead" style="margin-top:10px"><span>セット</span><button class="link" data-act="gpsetall">${gs.every(x=>on.has(x.id))?"まとめて外す":"まとめて選ぶ"}</button></div>
+      <div class="gp-drills gp-sets">${gs.map(x=>`<button aria-pressed="${on.has(x.id)}" data-act="gpset" data-v="${esc(x.id)}">${on.has(x.id)?"✓ ":""}${esc(x.title)}</button>`).join("")}</div>`:""}</div>`;
+}
 function viewGPHome(){
-  const F = GPX.form, nSel = ui.selected.size;
+  const F = GPX.form;
   const mins = [[60,"1分"],[180,"3分"],[300,"5分"],[600,"10分"]];
   return `<section class="panel gp-home" style="display:flex;flex-direction:column;gap:14px">
     <h2 style="margin:0">🏁 マル単GP</h2>
@@ -16429,14 +16482,16 @@ function viewGPHome(){
     <details class="gp-box" ${GPX.form.open?"open":""}>
       <summary data-act="gpopen"><b>先生用:部屋を作る</b></summary>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-        <div><p class="label">種類</p><div class="seg">${[["word","📚 単語"],["math","🧮 算数(計算)"],["say","🎤 話す文法"]].map(([v,l])=>`<button aria-pressed="${(F.kind||"word")===v}" data-act="gpkind" data-v="${v}">${l}</button>`).join("")}</div></div>
+        <div><p class="label">種類</p><div class="seg">${[["word","📚 単語・用語・雑学"],["math","🧮 算数(計算)"],["say","🎤 話す文法"]].map(([v,l])=>`<button aria-pressed="${(F.kind||"word")===v}" data-act="gpkind" data-v="${v}">${l}</button>`).join("")}</div></div>
         ${GP_KINDS[F.kind] ? gpDrillPick(F) : `
         <div><p class="label">問題</p><div class="seg">
           <button aria-pressed="${F.mode==="same"}" data-act="gpmode" data-v="same">みんな同じ問題</button>
           <button aria-pressed="${F.mode==="free"}" data-act="gpmode" data-v="free">それぞれ別の問題</button></div>
-          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? `「セットを選ぶ」タブで選んだセットから、全員に同じ問題が出ます。ただし出る順番はひとりずつバラバラ(となりの声をまねできないように)。いま <b>${nSel}</b> セット選択中。出題のしかたは、下で選べます。` : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自でセットを選んでおいてね。"}</p></div>
-        <div><p class="label">出題のしかた</p><div class="seg" style="flex-wrap:wrap">${[["en2ja","英→日"],["ja2en","日→英"],["mix","まぜる"],["read","🎤 読む(声に出す)"],["spell","✍️ 書く"],["tiles","🔤 ならべる"]].map(([v,l])=>`<button aria-pressed="${gpCreateDir()===v}" data-act="gpdir" data-v="${v}">${l}</button>`).join("")}</div>
-          ${gpCreateDir()==="read"?`<p class="note" style="margin:6px 0 0">🎤 英単語を見て、声に出して読んだら正解。スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:SKILLS[gpCreateDir()]?`<p class="note" style="margin:6px 0 0">英単語で出題します(英語以外の語は4択)。</p>`:""}</div>
+          <p class="note" style="margin:6px 0 0">${F.mode==="same" ? "全員に同じ問題が出ます。出る順番はひとりずつバラバラ(となりの声をまねできないように)。" : "生徒が自分で選んだセットから出ます(学年がちがう合同授業向け)。参加する前に、各自で「セットを選ぶ」タブから選んでおいてね。"}</p></div>
+        ${F.mode==="same" ? gpSetPick(F) : ""}
+        ${(()=>{ const ms = gpFormModes(), d = gpCreateDir(); if(F.mode==="same" && !gpPickedSets().length) return "";
+          return `<div><p class="label">出題のしかた</p>${ms.length>1 ? `<div class="seg">${ms.map(([v,l])=>`<button aria-pressed="${d===v}" data-act="gpdir" data-v="${v}">${l}</button>`).join("")}</div>` : `<p class="gp-fixed">${ms.length?esc(ms[0][1])+"(4択)":"この問題は、出し方が決まっています"}</p>`}
+          ${d==="read"?`<p class="note" style="margin:6px 0 0">🎤 英単語を見て、声に出して読んだら正解。スタートと同時にマイクがオンになります(はじめての端末は、マイクの「許可」を押してね)。</p>`:SKILLS[d]?`<p class="note" style="margin:6px 0 0">英単語で出題します。</p>`:""}</div>`; })()}
         `}
         <div><p class="label">時間</p><div class="seg">${mins.map(([v,l])=>`<button aria-pressed="${F.sec===v}" data-act="gpsec" data-v="${v}">${l}</button>`).join("")}</div></div>
         <button class="primary" data-act="gpcreate" ${GPX.busy?"disabled":""}>部屋を作る</button>
@@ -16459,7 +16514,7 @@ function viewGP(){
   const top = `<header class="top slim"><span class="brand">🏁 マル単GP</span><button class="link" data-act="gpleave">${GPX.phase==="host"||GPX.phase==="hostRank"?"閉じる":"ぬける"}</button></header>`;
   const mixed = !!gpTeams(ps);
   const names = `<div class="gp-names">${ps.map(p=>`<span class="${p.pid===GPX.pid?"me":""}">${esc(p.name)}${mixed&&p.orgName?`<small> ${esc(p.orgName)}</small>`:""}</span>`).join("") || `<span class="note">まだだれもいません</span>`}</div>`;
-  const info = `<p class="note" style="margin:0">${esc(R.title||"")}・${(R.sec||0)<60?(R.sec||0)+"秒":Math.round((R.sec||0)/60)+"分"}・${R.mode==="same"?"みんな同じ問題":"それぞれ別の問題"}</p>`;
+  const info = `<p class="note" style="margin:0">${esc(R.title||"")}・${(R.sec||0)<60?(R.sec||0)+"秒":Math.round((R.sec||0)/60)+"分"}・${R.mode==="same"?"みんな同じ問題":"それぞれ別の問題"}</p>${gpRoomDetail(R)}`;
   let body = "";
   if(GPX.phase==="host"){
     if(R.status==="lobby"){
@@ -16531,6 +16586,12 @@ document.addEventListener("click", e=>{
   else if(a==="gpmode"){ GPX.form.mode = b.dataset.v; GPX.err=""; render(); }
   else if(a==="gpsec"){ GPX.form.sec = +b.dataset.v; render(); }
   else if(a==="gpdir"){ GPX.form.dir = b.dataset.v; render(); }
+  else if(a==="gpsubj"){ GPX.form.subj = b.dataset.v; GPX.form.course = ""; GPX.form.grp = ""; render(); }
+  else if(a==="gpcourse"){ GPX.form.course = b.dataset.v; GPX.form.grp = ""; render(); }
+  else if(a==="gpgrp"){ GPX.form.grp = b.dataset.v; render(); }
+  else if(a==="gpset"){ gpPickedSets(); const F = GPX.form, v = b.dataset.v, i = F.sets.indexOf(v); F.touched = true; if(i>=0) F.sets.splice(i,1); else F.sets.push(v); GPX.err=""; render(); }
+  else if(a==="gpsetclear"){ GPX.form.sets = []; GPX.form.touched = true; render(); }
+  else if(a==="gpsetall"){ gpPickedSets(); const F = GPX.form, ids = SETS.filter(x=>x.subject===F.subj&&x.course===F.course&&x.group===F.grp).map(x=>x.id), all = ids.every(x=>F.sets.includes(x)); F.touched = true; F.sets = all ? F.sets.filter(x=>!ids.includes(x)) : [...new Set([...F.sets, ...ids])]; GPX.err=""; render(); }
   else if(a==="gpkind"){ if(GPX.form.kind!==b.dataset.v){ GPX.form.kind = b.dataset.v; GPX.form.drills = []; } GPX.err=""; render(); }
   else if(a==="gpdrill"){ const v = b.dataset.v, D = GPX.form.drills, i = D.indexOf(v); if(i>=0) D.splice(i,1); else D.push(v); GPX.err=""; render(); }
   else if(a==="gpstart") gpStart();
@@ -17546,7 +17607,7 @@ function mqStrike(o){
   const b = o.boss || {};
   const hp = Math.max(1, Number(b.hp) || 1), cur = Math.max(0, Math.min(hp, Number(b.cur != null ? b.cur : hp)));
   const after = Math.max(0, cur - (Number(o.dmg) || 0)), pct = v => (v/hp*100).toFixed(1) + '%';
-  o._before = pct(cur); o._after = pct(after); o._hpText = `HP ${after.toLocaleString()} / ${hp.toLocaleString()}`;
+  o._before = pct(cur); o._after = pct(after); o._hpText = 'HP ??? / ???';   // ボスの残りHPは見せない(ボス画面の「???」とそろえる)
   const art = b.imgUrl ? `<img src="${mqsEsc(b.imgUrl)}" alt="">` : (b.svgHtml || MQS_DEFAULT_BOSS);
   const magic = o.kind === 'magic', punch = o.kind === 'punch';
   const E = magic ? MQS_ELEMENTS[o.element] : null;
@@ -17563,7 +17624,7 @@ function mqStrike(o){
     <div class="mqs-boss" id="mqs-boss"><div class="bart whole">${art}</div><div class="bart half a">${art}</div><div class="bart half b">${art}</div></div>
     <div class="mqs-bname">${mqsEsc(b.name || '大魔王')}</div>
     <div class="mqs-hp" id="mqs-hp" style="${b.hp ? '' : 'visibility:hidden'}"><div class="mqs-hpbar"><div class="mqs-hpghost" id="mqs-ghost" style="width:${o._before}"></div><div class="mqs-hpfill" id="mqs-fill" style="width:${o._before}"></div><div class="mqs-hpcut" id="mqs-hpcut"></div></div>
-      <div class="mqs-hpnum" id="mqs-hpnum">HP ${cur.toLocaleString()} / ${hp.toLocaleString()}</div></div>
+      <div class="mqs-hpnum" id="mqs-hpnum">HP ??? / ???</div></div>
     <div class="mqs-word" id="mqs-word"></div>
     <div class="mqs-crit" id="mqs-crit">${o.crit ? (magic ? '✦ 大マルナ ✦' : '✦ CRITICAL ✦') : ''}</div>
     <div class="mqs-dmg ${o.crit ? 'crit' : ''}" id="mqs-dmg">${digits}<i>ダメージ</i></div>
