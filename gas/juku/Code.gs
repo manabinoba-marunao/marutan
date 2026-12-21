@@ -75,6 +75,9 @@ function route(p){
       case "gpEnd":     return gpEnd(p);
       case "gpScore":   return gpScore(p);
       case "gpHistory": return gpHistory(p);
+      case "gpWeekly":  return gpWeekly(p);
+      case "gpWeeklySet": return gpWeeklySet(p);
+      case "gpWeeklyStart": return gpWeeklyStart(p);
       // ---- 塾長・管理者 ----
       case "auth":      return authInfo(p);
       case "students":  return listStudents(p);
@@ -379,14 +382,28 @@ function gpCreate(p){
 }
 function gpJoin(p){
   const code = String(p.code || "").trim(), name = String(p.name || "").trim().slice(0, 20);
-  if(!name) return {ok: false, error: "name"};
+  if(!name && !p.guest) return {ok: false, error: "name"};
   return gpLock_(() => {
-    const r = gpGet_(code); if(!r) return {ok: false, error: "noroom"};
+    let r = gpGet_(code); if(!r) return {ok: false, error: "noroom"};
+    r = gpwAutoIn_(r);
     let pid = String(p.pid || "");
     if(!r.players.some(x => x.pid === pid)){
-      if(r.status !== "lobby") return {ok: false, error: "started"};
+      // 定期便は、始まってからでも残り30秒までは途中参加できる
+      const late = r.weekly && r.status === "run" && Date.now() < r.endAt - 30000;
+      if(r.status !== "lobby" && !late) return {ok: false, error: "started"};
       if(r.players.length >= 80) return {ok: false, error: "full"};
-      pid = randStr(10); r.players.push({pid, name, yid: String(p.yid || "").slice(0, 40), org: String(p.org || "").slice(0, 40), orgName: String(p.orgName || "").slice(0, 40)}); gpPut_(r);
+      pid = randStr(10);
+      if(p.guest){
+        // ゲスト(登録していない人・家族など)は定期便だけ。名前は自分で決めず「ゲスト1」「ゲスト2」…と自動でつける
+        if(!r.weekly) return {ok: false, error: "guest"};
+        if(r.mode !== "same") return {ok: false, error: "guestfree"};
+        if(r.players.filter(x => x.guest).length >= GPW_GUESTS) return {ok: false, error: "guestfull"};
+        r.guestN = (r.guestN || 0) + 1;
+        r.players.push({pid, name: "ゲスト" + r.guestN, yid: "", org: "", orgName: "", guest: true});
+      } else {
+        r.players.push({pid, name, yid: String(p.yid || "").slice(0, 40), org: String(p.org || "").slice(0, 40), orgName: String(p.orgName || "").slice(0, 40)});
+      }
+      gpPut_(r);
     }
     return {ok: true, pid, now: Date.now(), room: gpPub_(r)};
   });
@@ -399,6 +416,7 @@ function gpScores_(r){
 }
 function gpState(p){
   let r = gpGet_(String(p.code || "")); if(!r) return {ok: false, error: "noroom"};
+  if(r.autoAt && r.status === "lobby" && Date.now() >= r.autoAt - GPW_COUNT) r = gpLock_(() => gpwAutoIn_(gpGet_(r.code) || r));
   let ps = gpScores_(r);
   const allIn = ps.length > 0 && ps.every(x => x.done || x.n === 0);
   if(r.status === "run" && (Date.now() > r.endAt + 5000 || (allIn && Date.now() > r.endAt))) r.status = "done";
@@ -509,4 +527,117 @@ function gpHistory(p){
     g.players.push({rank: Number(v[6]), name: String(v[7]), score: Number(v[8]) || 0, ok: Number(v[9]) || 0, n: Number(v[10]) || 0, bonus: Number(v[11]) || 0, org: String(v[12] || ""), orgName: String(v[13] || "")});
   });
   return {ok: true, games: order.reverse().filter(k => games[k].mine).slice(0, 30).map(k => games[k])};
+}
+
+/* ========== マル単GPの定期便(毎週決まった曜日・時刻に、自動でスタートする回)==========
+   設定はスクリプトのプロパティ GP_WEEKLY に置く(変えられるのは管理者の合言葉を知っている人だけ)。
+   - 開始の10分前に「待合室」(部屋)ができる。部屋はだれかが最初に問い合わせたときに作る
+   - 決めた時刻ちょうどにスタート(6秒前から、みんなの画面でカウントダウン)。先生がいなくても始まる
+   - 始まってからでも、残り30秒までは途中参加できる
+   - ゲスト(登録していない人)は「ゲスト1」などの名前で参加できる(1回20人まで・ボーナスはなし) */
+const GPW_KEY = "GP_WEEKLY", GPW_LOBBY = 10 * 60000, GPW_COUNT = 6000, GPW_GUESTS = 20;
+const GPW_DAY = 86400000, GPW_JST = 9 * 3600000;
+const GPW_DEF = {on: false, dow: 3, hm: "20:00", sec: 300, from: "", cfg: null, skip: [], times: {}};
+function gpwConf_(){
+  let c = {};
+  try{ c = JSON.parse(PropertiesService.getScriptProperties().getProperty(GPW_KEY) || "{}") || {}; }catch(err){}
+  return Object.assign(JSON.parse(JSON.stringify(GPW_DEF)), c);
+}
+function gpwSave_(c){ PropertiesService.getScriptProperties().setProperty(GPW_KEY, JSON.stringify(c)); }
+function gpwDayStr_(idx){ return Utilities.formatDate(new Date(idx * GPW_DAY), "UTC", "yyyy-MM-dd"); }   // idx は日本時間の日の番号
+function gpwHm_(s){ const m = String(s || "").match(/^(\d{1,2}):(\d{2})$/); return m && +m[1] < 24 && +m[2] < 60 ? ("0" + +m[1]).slice(-2) + ":" + m[2] : ""; }
+/* 次の回(いま開催中の回をふくむ)。お休みの日はとばし、その日だけの時刻があればそちらを使う */
+function gpwNext_(c, now){
+  if(!c.on || !c.cfg) return null;
+  const today = Math.floor((now + GPW_JST) / GPW_DAY);
+  for(let d = -1; d <= 21; d++){
+    const idx = today + d;
+    if((idx + 4) % 7 !== c.dow) continue;   // 1970-01-01 は木曜日
+    const day = gpwDayStr_(idx);
+    if(c.from && day < c.from) continue;
+    if((c.skip || []).indexOf(day) >= 0) continue;
+    const hm = (c.times || {})[day] || c.hm, h = +hm.slice(0, 2), m = +hm.slice(3, 5);
+    const at = idx * GPW_DAY - GPW_JST + h * 3600000 + m * 60000;
+    if(at + c.sec * 1000 + 60000 > now) return {at, day, hm};
+  }
+  return null;
+}
+/* 待合室の部屋が、自動スタートの時刻になっていたらスタートさせる(ロックの中で呼ぶ) */
+function gpwAutoIn_(r){
+  if(!r || !r.autoAt || r.status !== "lobby" || Date.now() < r.autoAt - GPW_COUNT) return r;
+  r.status = "run"; r.startAt = Math.max(r.autoAt, Date.now() + 3000); r.endAt = r.startAt + r.sec * 1000;
+  gpPut_(r);
+  return r;
+}
+function gpwRoom_(c, nx){
+  const key = "gpw:" + nx.at;
+  let code = gpC_().get(key);
+  if(code && gpGet_(code)) return code;
+  return gpLock_(() => {
+    code = gpC_().get(key);
+    if(code && gpGet_(code)) return code;
+    for(let i = 0; i < 40; i++){ code = String(1000 + Math.floor(Math.random() * 9000)); if(!gpGet_(code)) break; }
+    const g = c.cfg || {};
+    const r = {code, host: randStr(16), org: "MARUNAO", title: String(g.title || "毎週のマル単GP").slice(0, 80), mode: g.mode === "free" ? "free" : "same",
+      sets: (Array.isArray(g.sets) ? g.sets : []).slice(0, 300).map(String),
+      dir: ["en2ja", "ja2en", "mix", "read", "spell", "tiles"].indexOf(g.dir) >= 0 ? g.dir : "en2ja",
+      sec: c.sec, seed: Math.floor(Math.random() * 2147483647), status: "lobby", players: [], created: Date.now(), startAt: 0, endAt: 0,
+      weekly: true, autoAt: nx.at};
+    gpPut_(r);
+    gpC_().put(key, code, GP_TTL);
+    return code;
+  });
+}
+function gpwInfo_(c, admin){
+  const now = Date.now(), nx = gpwNext_(c, now), g = c.cfg || {};
+  const o = {ok: true, now, on: !!(c.on && c.cfg), dow: c.dow, hm: c.hm, sec: c.sec, title: g.title || "", guestOk: g.mode !== "free", guests: GPW_GUESTS};
+  if(admin){ o.conf = {on: !!c.on, dow: c.dow, hm: c.hm, sec: c.sec, from: c.from, skip: c.skip || [], times: c.times || {}, title: g.title || "", hasCfg: !!c.cfg}; }
+  if(!nx) return o;
+  o.at = nx.at; o.day = nx.day; o.atHm = nx.hm;
+  if(now >= nx.at - GPW_LOBBY){
+    const code = gpwRoom_(c, nx);
+    let r = gpGet_(code);
+    if(r && r.status === "lobby" && now >= r.autoAt - GPW_COUNT) r = gpLock_(() => gpwAutoIn_(gpGet_(code) || r));
+    if(r){ o.code = code; o.status = r.status; o.startAt = r.startAt || r.autoAt; o.endAt = r.endAt || (r.autoAt + r.sec * 1000); o.n = r.players.length; }
+  }
+  return o;
+}
+function gpWeekly(p){ return gpwInfo_(gpwConf_(), false); }
+/* 管理者:設定を変える(送った項目だけ変わる。何も送らなければ今の設定を返すだけ) */
+function gpWeeklySet(p){
+  if(!isAdmin(p)) return {ok: false, error: "auth"};
+  const c = gpLock_(() => {
+    const c = gpwConf_();
+    if("on" in p) c.on = !!p.on;
+    if("dow" in p){ const d = Number(p.dow); if(d >= 0 && d <= 6) c.dow = Math.floor(d); }
+    if("hm" in p){ const hm = gpwHm_(p.hm); if(hm) c.hm = hm; }
+    if("sec" in p) c.sec = Math.max(30, Math.min(1200, Number(p.sec) || 300));
+    if("from" in p) c.from = /^\d{4}-\d{2}-\d{2}$/.test(String(p.from)) ? String(p.from) : "";
+    if(p.cfg && typeof p.cfg === "object"){
+      const g = p.cfg;
+      c.cfg = {mode: g.mode === "free" ? "free" : "same", sets: (Array.isArray(g.sets) ? g.sets : []).slice(0, 300).map(String),
+        dir: String(g.dir || "en2ja").slice(0, 10), title: String(g.title || "").slice(0, 80)};
+    }
+    const day = String(p.day || "");
+    if(/^\d{4}-\d{2}-\d{2}$/.test(day)){
+      if("skipDay" in p){ c.skip = (c.skip || []).filter(x => x !== day); if(p.skipDay) c.skip.push(day); }
+      if("dayHm" in p){ c.times = c.times || {}; const hm = gpwHm_(p.dayHm); if(hm) c.times[day] = hm; else delete c.times[day]; }
+    }
+    // 終わった日の「お休み」「その日だけの時刻」は消す
+    const past = gpwDayStr_(Math.floor((Date.now() + GPW_JST) / GPW_DAY) - 2);
+    c.skip = (c.skip || []).filter(x => x > past);
+    Object.keys(c.times || {}).forEach(k => { if(k <= past) delete c.times[k]; });
+    gpwSave_(c);
+    return c;
+  });
+  return gpwInfo_(c, true);
+}
+/* 管理者:待合室が開いている回を、時刻を待たずに今すぐスタート */
+function gpWeeklyStart(p){
+  if(!isAdmin(p)) return {ok: false, error: "auth"};
+  const c = gpwConf_(), nx = gpwNext_(c, Date.now());
+  if(!nx || Date.now() < nx.at - GPW_LOBBY) return {ok: false, error: "notopen"};
+  const code = gpwRoom_(c, nx);
+  gpLock_(() => { const r = gpGet_(code); if(r && r.status === "lobby"){ r.status = "run"; r.startAt = Date.now() + GPW_COUNT; r.endAt = r.startAt + r.sec * 1000; gpPut_(r); } });
+  return gpwInfo_(c, true);
 }

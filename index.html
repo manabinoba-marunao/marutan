@@ -765,6 +765,14 @@ header.top.slim .who{font-size:12px;gap:6px;white-space:nowrap;overflow:hidden}
 .rklist li .vl b{font-size:18px}
 .rklist li.me{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 /* ==== マル単GP ==== */
+.gpw-bn{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px auto;max-width:960px;padding:12px 16px;border-radius:14px;background:linear-gradient(135deg,#FFF6DA,#EAF4F2);border:1.5px solid #E6CFB4;color:#2B2520}
+.gpw-bn.open{background:linear-gradient(135deg,#1F1B3A,#3B2A6B);border-color:#FFD54A;color:#fff;box-shadow:0 0 0 2px #FFD54A55}
+.gpw-bn.open .note{color:#D7D2F5}
+.gpw-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gpw-tx b{font-size:17px}
+.gpw-cd{font-weight:900;font-size:20px;font-variant-numeric:tabular-nums;color:#B7791F}
+.gpw-bn.open .gpw-cd{color:#FFE27A}
+.gpw-bn button{font-size:17px;padding:10px 22px}
 .gp-box{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
 .gp-box summary{cursor:pointer;list-style:revert}
 .gp-picked{border:2px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:10px 12px}.gp-picked.none{border:2px dashed var(--line);background:none}
@@ -14750,7 +14758,7 @@ function header(){
 }
 
 function viewLogin(){
-  return header() + (JUKU ? viewJukuLogin() : viewRosterLogin());
+  return header() + gpwBanner(true) + (JUKU ? viewJukuLogin() : viewRosterLogin());
 }
 function viewLoginOld(){
   const names = Object.keys(mem.users);
@@ -14983,7 +14991,7 @@ function viewHome(){
       <div class="row"><button data-act="import">貼り付けたコードを読み込む</button><span class="note" id="importMsg"></span></div>
     </section>`;
   }
-  return header() + tabs + body;
+  return header() + gpwBanner(false) + tabs + body;
 }
 
 /* ============================================================
@@ -15991,6 +15999,7 @@ function setOutbox(a){ try{ localStorage.setItem(OUTBOX_KEY, JSON.stringify(a));
 function logQuiz(){
   if(!quiz || quiz.logged) return;
   quiz.logged = true;
+  if(ui.guest) return;   // 定期便のゲストは記録しない
   dmgFinish();
   if(quiz.math) saveMathBest();
   const done = quiz.qs.filter(q=>q.picked!==null);
@@ -16451,28 +16460,29 @@ function gpPoll(ms){ clearInterval(GPX.timer); GPX.timer = setInterval(gpRefresh
 /* 算数・話す文法のGP:部屋の sets に "math:ドリルID" を入れて送る(GASは変えずにそのまま使える) */
 const GP_KINDS = {math:{ic:"🧮", nm:"算数(計算)", list:()=>MATH_DRILLS}, say:{ic:"🎤", nm:"話す文法", list:()=>SAY_DRILLS}};
 function gpMathIds(R){ const ss = (R && R.sets) || []; return ss.length && ss.every(x=>/^math:/.test(x)) ? ss.map(x=>x.slice(5)).filter(x=>MATH_BY[x]) : null; }
-async function gpCreate(){
-  if(GPX.busy) return; gpAudio();
+/* 「部屋を作る」で選んだ内容(定期便の設定にも使う) */
+function gpFormPayload(){
   const K = GP_KINDS[GPX.form.kind];
   if(K){
     const ds = GPX.form.drills.map(x=>MATH_BY[x]).filter(Boolean);
-    if(!ds.length){ GPX.err = "出題するドリルを選んでください"; return render(); }
+    if(!ds.length) return {err:"出題するドリルを選んでください"};
     const title = `${K.ic} ${ds.length>1 ? `${ds[0].t} ほか${ds.length-1}種類` : ds[0].t}`.slice(0,80);
-    GPX.busy = true; GPX.err = ""; render();
-    const j = await gpApi("gpCreate", {mode:"same", sets:ds.map(d=>"math:"+d.id), dir:"en2ja", sec:GPX.form.sec, title, org:gpOrg()});
-    GPX.busy = false;
-    if(!j.ok){ GPX.err = "部屋を作れませんでした。通信を確かめて、もう一度ためしてね"; return render(); }
-    GPX.code = j.code; GPX.host = j.host; GPX.room = j.room; GPX.phase = "host"; ui.view = "gp"; render(); gpPoll(2500);
-    return;
+    return {mode:"same", sets:ds.map(d=>"math:"+d.id), dir:"en2ja", sec:GPX.form.sec, title};
   }
   const picked = GPX.form.mode==="same" ? gpPickedSets() : [], sets = picked.map(x=>x.id);
-  if(GPX.form.mode==="same" && !sets.length){ GPX.err = "出題するセットを、下の「問題をえらぶ」から選んでください"; return render(); }
+  if(GPX.form.mode==="same" && !sets.length) return {err:"出題するセットを、下の「問題をえらぶ」から選んでください"};
   const titles = picked.map(s=>s.title);
   const dir = gpCreateDir();
   let title = GPX.form.mode==="same" ? (titles.length>1 ? `${titles[0]} ほか${titles.length-1}セット` : titles[0]) : "それぞれ選んだセット";
   if(SKILLS[dir]) title = `${SKILLS[dir].ic} ${title}`;   // 読む・書く・ならべるの回は、題名の頭に印(GASが dir を受けつけなくても、ここから読みとれる)
+  return {mode:GPX.form.mode, sets, dir, sec:GPX.form.sec, title:title.slice(0,80)};
+}
+async function gpCreate(){
+  if(GPX.busy) return; gpAudio();
+  const P = gpFormPayload();
+  if(P.err){ GPX.err = P.err; return render(); }
   GPX.busy = true; GPX.err = ""; render();
-  const j = await gpApi("gpCreate", {mode:GPX.form.mode, sets, dir, sec:GPX.form.sec, title, org:gpOrg()});
+  const j = await gpApi("gpCreate", {...P, org:gpOrg()});
   GPX.busy = false;
   if(!j.ok){ GPX.err = "部屋を作れませんでした。通信を確かめて、もう一度ためしてね"; return render(); }
   GPX.code = j.code; GPX.host = j.host; GPX.room = j.room; GPX.phase = "host"; ui.view = "gp"; render(); gpPoll(2500);
@@ -16483,9 +16493,12 @@ async function gpJoin(){
   if(code.length!==4){ GPX.err = "部屋番号(4けた)を入れてね"; return render(); }
   GPX.busy = true; GPX.err = ""; render();
   const u = user(), yid = (!JUKU && u && u.sid && !isTesterName(ui.name)) ? String(u.sid) : "";
-  const j = await gpApi("gpJoin", {code, name:ui.name, pid:GPX.code===code ? GPX.pid : "", yid, org:gpOrg(), orgName:gpOrgName()});
+  const j = ui.guest ? await gpApi("gpJoin", {code, guest:true, pid:GPX.code===code ? GPX.pid : ""})
+    : await gpApi("gpJoin", {code, name:ui.name, pid:GPX.code===code ? GPX.pid : "", yid, org:gpOrg(), orgName:gpOrgName()});
   GPX.busy = false;
-  if(!j.ok){ GPX.err = ({noroom:"その部屋は見つかりません。番号を確かめてね", started:"もう始まっています。次の回に参加してね", full:"満員です", net:"通信できませんでした。もう一度ためしてね"})[j.error] || "参加できませんでした"; return render(); }
+  if(!j.ok){ GPX.err = ({noroom:"その部屋は見つかりません。番号を確かめてね", started:"もう始まっています。次の回に参加してね", full:"満員です", net:"通信できませんでした。もう一度ためしてね",
+    guest:"ゲストで参加できるのは、毎週の定期便だけです", guestfree:"この回は、それぞれが選んだセットで解く回なので、ゲストでは参加できません", guestfull:`ゲストの枠(${GPW.info&&GPW.info.guests||20}人)がいっぱいです`})[j.error] || "参加できませんでした";
+    if(ui.guest){ const e = GPX.err; gpwGuestOut(); GPW.err = e; } return render(); }
   GPX.code = code; GPX.pid = j.pid; GPX.room = j.room; GPX.phase = "lobby"; ui.view = "gp"; render(); gpPoll(2000);
 }
 /* 全員の最後の点数がとどいたか(とどいたら、決まった秒数を待たずにすぐ結果発表へ) */
@@ -16725,6 +16738,120 @@ function gpSetPick(F){
       ${gs.length?`<div class="ghead" style="margin-top:10px"><span>セット</span><button class="link" data-act="gpsetall">${gs.every(x=>on.has(x.id))?"まとめて外す":"まとめて選ぶ"}</button></div>
       <div class="gp-drills gp-sets">${gs.map(x=>`<button aria-pressed="${on.has(x.id)}" data-act="gpset" data-v="${esc(x.id)}">${on.has(x.id)?"✓ ":""}${esc(x.title)}</button>`).join("")}</div>`:""}</div>`;
 }
+/* ==== マル単GPの定期便:毎週決まった曜日・時刻に、自動でスタート ====
+   ・トップ画面(ログイン前も)に「次の回」とカウントダウンを出す。10分前に待合室が開く
+   ・時刻ちょうどにスタート(先生がいなくても始まる)。残り30秒までは途中参加できる
+   ・ログインしていない人(家族など)は「ゲスト1」などの名前で参加できる(ボーナスなし)
+   ・曜日・時刻・問題・お休みは、GPタブの「先生用:毎週の定期便」で変える(管理者の合言葉が必要) */
+const GPW = {info:null, at:0, loading:false, off:false, err:"",
+  adm:{open:false, key:(()=>{ try{ return localStorage.getItem("marutanGpAdmin") || ""; }catch(e){ return ""; } })(), conf:null, msg:"", busy:false}};
+const GPW_DOW = ["日","月","火","水","木","金","土"];
+async function gpwLoad(force){
+  if(GPW.off || GPW.loading || (!force && Date.now() - GPW.at < 60000)) return;
+  GPW.loading = true;
+  const j = await gpApi("gpWeekly", {});
+  GPW.loading = false; GPW.at = Date.now();
+  if(j && j.error==="unknown-action"){ GPW.off = true; return; }   // GASがまだ古いときは何も出さない
+  if(j && j.ok){ const was = gpwState() + (GPW.info && GPW.info.code || ""); GPW.info = j; if(gpwState() + (j.code || "")!==was && (ui.view==="home" || !ui.name)) render(); }
+}
+/* off / soon(待合室まだ)/ lobby(待合室あり)/ run(開催中・途中参加OK)/ end */
+function gpwState(){
+  const I = GPW.info; if(!I || !I.on || !I.at) return "off";
+  const now = gpNow();
+  if(!I.code) return now < I.at - 600000 ? "soon" : "lobby";
+  if(I.status==="lobby" || now < (I.startAt||I.at)) return "lobby";
+  if(I.status==="run" && now < I.endAt - 30000) return "run";
+  return "end";
+}
+function gpwDayStr(ms){ return new Date(ms + 9*3600000).toISOString().slice(0,10); }
+function gpwDayLabel(I){ const d = new Date(I.at + 9*3600000); return `${d.getUTCMonth()+1}/${d.getUTCDate()}(${GPW_DOW[d.getUTCDay()]}) ${I.atHm||I.hm}`; }
+function gpwLeft(ms){
+  ms = Math.max(0, ms); const s = Math.floor(ms/1000), d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  if(d) return `${d}日${h}時間`; if(h) return `${h}時間${m}分`; return `${m}:${String(s%60).padStart(2,"0")}`;
+}
+function gpwCdText(){
+  const I = GPW.info, st = gpwState(); if(!I) return "";
+  if(st==="soon") return `あと ${gpwLeft(I.at - gpNow())}`;
+  if(st==="lobby") return `スタートまで ${gpwLeft((I.startAt||I.at) - gpNow())}`;
+  if(st==="run") return `のこり ${gpwLeft(I.endAt - gpNow())}`;
+  return "";
+}
+function gpwBanner(login){
+  const I = GPW.info, st = gpwState();
+  if(st==="off" || st==="end") return "";
+  const head = st==="soon" ? `🏁 毎週${GPW_DOW[I.dow]}曜 ${esc(I.hm)} マル単GP` : st==="lobby" ? "🏁 マル単GP 待合室オープン！" : "🏁 マル単GP 開催中！";
+  const sub = st==="soon" ? `次は ${gpwDayLabel(I)}${I.title?`・${esc(I.title)}`:""}` : st==="lobby" ? `${esc(I.atHm||I.hm)} スタート${I.title?`・${esc(I.title)}`:""}${I.n?`・${I.n}人参加中`:""}` : "途中からでも参加できます";
+  const can = st==="lobby" || st==="run";
+  const btn = !can ? "" : login ? (I.guestOk ? `<button class="primary" data-act="gpwguest">ゲストで参加</button>` : "")
+    : `<button class="primary" data-act="gpwjoin">${st==="run"?"途中参加する":"参加する"}</button>`;
+  return `<div class="gpw-bn ${can?"open":""}"><div class="gpw-tx"><b>${head}</b><span>${sub}</span><span class="gpw-cd" id="gpwCd">${gpwCdText()}</span>
+    ${login && can && I.guestOk ? `<span class="note">ログインしていない人(ご家族など)も「ゲスト1」などの名前で参加できます</span>` : ""}
+    ${GPW.err?`<span class="gp-err">${esc(GPW.err)}</span>`:""}</div>${btn}</div>`;
+}
+async function gpwJoin(guest){
+  gpAudio(); GPW.err = "";
+  await gpwLoad(true);
+  const I = GPW.info, st = gpwState();
+  if(!I || !I.code || (st!=="lobby" && st!=="run")){ GPW.err = "いまは参加できる回がありません"; return render(); }
+  if(guest){ ui.guest = true; ui.name = "ゲスト"; ui.login = null; }
+  GPX.form.code = I.code; GPX.err = "";
+  await gpJoin();
+  if(ui.view!=="gp" && !guest && GPX.err){ GPW.err = GPX.err; render(); }
+}
+function gpwGuestOut(){ ui.guest = false; ui.name = null; ui.login = null; delete mem.users["ゲスト"]; save(); }
+setInterval(()=>{
+  if(document.visibilityState!=="visible" || GPW.off) return;
+  const el = $("#gpwCd"); if(el) el.textContent = gpwCdText();
+  const lc = $("#gpwLobbyCd"), R = GPX.room; if(lc && R && R.autoAt) lc.textContent = gpwLeft(R.autoAt - gpNow());
+  if(!(ui.view==="home" || !ui.name)) return;
+  const I = GPW.info, now = gpNow();
+  // 待合室が開くころ・始まるころ・終わったあとは、すぐに取り直す(ふだんは1分ごと)
+  const edge = !!(I && I.at && ((!I.code && now >= I.at - 600000) || (I.code && I.status==="lobby" && now >= I.at) || (I.endAt && now > I.endAt)));
+  gpwLoad(edge && Date.now() - GPW.at > 5000);
+  if(!edge && I && gpwState()!==gpwBanner.last){ gpwBanner.last = gpwState(); render(); }
+}, 1000);
+/* 先生用:定期便の設定 */
+async function gpwAdmin(change, msg="", action="gpWeeklySet"){
+  const A = GPW.adm; if(A.busy) return;
+  A.busy = true; A.msg = ""; render();
+  const j = await gpApi(action, {admin:A.key, ...change});
+  A.busy = false;
+  if(j && j.ok){ A.conf = j.conf; GPW.info = j; GPW.at = Date.now(); A.msg = msg; }
+  else A.msg = j && j.error==="auth" ? "合言葉がちがいます" : j && j.error==="notopen" ? "待合室が開いてから(10分前から)スタートできます" : j && j.error==="unknown-action" ? "GASを新しいバージョンにデプロイしてください" : "保存できませんでした。もう一度ためしてね";
+  if(j && j.error==="auth"){ A.key = ""; A.conf = null; try{ localStorage.removeItem("marutanGpAdmin"); }catch(e){} }
+  render();
+}
+function viewGPWeeklyAdmin(){
+  const A = GPW.adm, C = A.conf, I = GPW.info || {};
+  let inner;
+  if(!A.key) inner = `<p class="note" style="margin:0">管理者の合言葉(塾ネットのスプレッドシート「設定」シートのB1)を入れてね。この端末に覚えておきます。</p>
+    <div class="row"><input id="gpwKey" type="password" autocomplete="off" placeholder="合言葉" style="flex:1;min-width:160px"><button class="primary" data-act="gpwkey">入る</button></div>`;
+  else if(!C) inner = `<p class="note">${A.busy?"読み込み中…":"読み込めませんでした"}</p>`;
+  else {
+    const mins = [[180,"3分"],[300,"5分"],[600,"10分"]];
+    const nextDay = I.day, skipped = (C.skip||[]).filter(d=>d>=gpwDayStr(Date.now()));
+    inner = `
+      <div><p class="label">定期便</p><div class="seg"><button aria-pressed="${C.on}" data-act="gpwon" data-v="1">やる</button><button aria-pressed="${!C.on}" data-act="gpwon" data-v="0">止める</button></div></div>
+      <div><p class="label">曜日</p><div class="seg">${GPW_DOW.map((d,i)=>`<button aria-pressed="${C.dow===i}" data-act="gpwdow" data-v="${i}">${d}</button>`).join("")}</div></div>
+      <div><p class="label">時刻(ふだん)</p><div class="row"><input id="gpwHm" type="time" value="${esc(C.hm)}"><button data-act="gpwhm">変える</button></div></div>
+      <div><p class="label">時間</p><div class="seg">${mins.map(([v,l])=>`<button aria-pressed="${C.sec===v}" data-act="gpwsec" data-v="${v}">${l}</button>`).join("")}</div></div>
+      <div><p class="label">はじめる日(この日から)</p><div class="row"><input id="gpwFrom" type="date" value="${esc(C.from)}"><button data-act="gpwfrom">変える</button></div></div>
+      <div><p class="label">問題</p><p class="gp-fixed">${C.hasCfg ? esc(C.title||"(題名なし)") : "まだ決まっていません"}</p>
+        <button data-act="gpwcfg" style="margin-top:6px">上の「部屋を作る」で選んだ問題を、定期便の問題にする</button>
+        <p class="note" style="margin:6px 0 0">「みんな同じ問題」か算数・話す文法にすると、ゲストも参加できます。</p></div>
+      ${C.on && C.hasCfg && I.at ? `<div class="gp-picked"><p class="label" style="margin:0">次の回:<b>${gpwDayLabel(I)}</b></p>
+        <div class="row" style="margin-top:6px"><button data-act="gpwskip" data-day="${esc(nextDay)}" data-v="1">この回はお休み</button></div>
+        <div class="row" style="margin-top:6px"><input id="gpwDayHm" type="time" value="${esc(I.atHm||C.hm)}"><button data-act="gpwdayhm" data-day="${esc(nextDay)}">この回だけ時刻を変える</button>${(C.times||{})[nextDay]?`<button class="link" data-act="gpwdayhm" data-day="${esc(nextDay)}" data-v="clear">ふだんの時刻にもどす</button>`:""}</div>
+        ${gpwState()==="lobby"?`<div class="row" style="margin-top:6px"><button class="primary" data-act="gpwnow">待たずに今すぐスタート</button></div>`:`<p class="note" style="margin:6px 0 0">開始の10分前に待合室が開き、時刻になると自動でスタートします。</p>`}</div>`
+        : C.on && !C.hasCfg ? `<p class="gp-err">問題を決めると、定期便が始まります</p>` : ""}
+      ${skipped.length?`<div><p class="label">お休みの日</p>${skipped.map(d=>`<div class="row"><span>${esc(d)}</span><button class="link" data-act="gpwskip" data-day="${esc(d)}" data-v="0">お休みを取り消す</button></div>`).join("")}</div>`:""}
+      <button class="link" data-act="gpwkeyout" style="align-self:flex-start">この端末の合言葉を消す</button>`;
+  }
+  return `<details class="gp-box" ${A.open?"open":""}>
+    <summary data-act="gpwopen"><b>先生用:毎週の定期便</b></summary>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">${A.msg?`<p class="note" style="margin:0" role="status"><b>${esc(A.msg)}</b></p>`:""}${inner}</div>
+  </details>`;
+}
 function viewGPHome(){
   const F = GPX.form;
   const mins = [[60,"1分"],[180,"3分"],[300,"5分"],[600,"10分"]];
@@ -16758,6 +16885,7 @@ function viewGPHome(){
         <button class="primary" data-act="gpcreate" ${GPX.busy?"disabled":""}>部屋を作る</button>
       </div>
     </details>
+    ${viewGPWeeklyAdmin()}
     ${viewGPHist()}
   </section>`;
 }
@@ -16805,7 +16933,8 @@ function viewGP(){
   } else if(GPX.phase==="lobby"){
     const need = R.mode==="free" && !ui.selected.size;
     body = `<div class="gp-stage"><p class="gp-lead">部屋 <b>${esc(GPX.code)}</b> に参加中</p>
-      <div class="gp-wait">先生がスタートするまで待ってね</div>${info}
+      <div class="gp-wait">${R.weekly && R.autoAt ? `${(d=>`${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2,"0")}`)(new Date(R.autoAt+9*3600000))}になったら自動でスタート！` : "先生がスタートするまで待ってね"}</div>
+      ${R.weekly && R.autoAt && R.status==="lobby" ? `<p class="gpw-cd" id="gpwLobbyCd">${gpwLeft(R.autoAt - gpNow())}</p>` : ""}${info}
       ${gpDir(R)==="read"?`<div style="margin-top:12px"><p class="gp-lead">🎤 声に出して読む回です</p>
         <button data-act="rdtest" ${RDT.state==="on"?"disabled":""}>${RDT.state==="on"?"🎙️ 聞いてるよ…":"🎤 マイクをためす"}</button>
         ${RDT.text?`<p class="note" style="${RDT.state==="ng"?"color:var(--ng)":""}">${esc(RDT.text)}</p>`:`<p class="note">スタート前に一度ためしておくと安心です</p>`}
@@ -16841,6 +16970,7 @@ document.addEventListener("click", e=>{
   const a = b.dataset.act;
   if(!/^gp/.test(a)) return;
   if(a==="gpopen"){ GPX.form.open = !GPX.form.open; return; }
+  if(a==="gpwopen"){ GPW.adm.open = !GPW.adm.open; if(GPW.adm.open && GPW.adm.key && !GPW.adm.conf) setTimeout(()=>gpwAdmin({}), 0); return; }
   e.preventDefault();
   if(a==="gpjoin"){ GPX.form.code = ($("#gpCode")?.value||"").replace(/\D/g,"").slice(0,4); gpJoin(); }
   else if(a==="gpcreate") gpCreate();
@@ -16861,7 +16991,20 @@ document.addEventListener("click", e=>{
   else if(a==="gphist"){ GPX.hist.open = true; GPX.hist.sel = -1; gpLoadHist(); }
   else if(a==="gphclose"){ GPX.hist.open = false; render(); }
   else if(a==="gphsel"){ const i = +b.dataset.i; GPX.hist.sel = GPX.hist.sel===i ? -1 : i; render(); }
-  else if(a==="gpleave"){ gpReset(); ui.view="home"; ui.tab="gp"; render(); }
+  else if(a==="gpleave"){ gpReset(); ui.view="home"; ui.tab="gp"; if(ui.guest) gpwGuestOut(); render(); }
+  else if(a==="gpwjoin") gpwJoin(false);
+  else if(a==="gpwguest") gpwJoin(true);
+  else if(a==="gpwkey"){ const k = ($("#gpwKey")?.value||"").trim(); if(k){ GPW.adm.key = k; try{ localStorage.setItem("marutanGpAdmin", k); }catch(e){} gpwAdmin({}); } }
+  else if(a==="gpwkeyout"){ GPW.adm.key = ""; GPW.adm.conf = null; try{ localStorage.removeItem("marutanGpAdmin"); }catch(e){} render(); }
+  else if(a==="gpwon") gpwAdmin({on: b.dataset.v==="1"});
+  else if(a==="gpwdow") gpwAdmin({dow: +b.dataset.v});
+  else if(a==="gpwsec") gpwAdmin({sec: +b.dataset.v});
+  else if(a==="gpwhm"){ const v = $("#gpwHm")?.value; if(v) gpwAdmin({hm:v}); }
+  else if(a==="gpwfrom") gpwAdmin({from: $("#gpwFrom")?.value || ""});
+  else if(a==="gpwcfg"){ const P = gpFormPayload(); if(P.err){ GPW.adm.msg = P.err; return render(); } gpwAdmin({cfg:{mode:P.mode, sets:P.sets, dir:P.dir, title:P.title}}, "定期便の問題を変えました"); }
+  else if(a==="gpwskip") gpwAdmin({day:b.dataset.day, skipDay: b.dataset.v==="1"}, b.dataset.v==="1" ? "この回をお休みにしました" : "お休みを取り消しました");
+  else if(a==="gpwdayhm") gpwAdmin({day:b.dataset.day, dayHm: b.dataset.v==="clear" ? "" : ($("#gpwDayHm")?.value || "")}, "この回の時刻を変えました");
+  else if(a==="gpwnow") gpwAdmin({}, "", "gpWeeklyStart");
 });
 document.addEventListener("input", e=>{ if(e.target && e.target.id==="gpCode") GPX.form.code = e.target.value.replace(/\D/g,"").slice(0,4); });
 document.addEventListener("keydown", e=>{ if(e.target && e.target.id==="gpCode" && e.key==="Enter"){ GPX.form.code = e.target.value.replace(/\D/g,"").slice(0,4); gpJoin(); } });
@@ -17111,6 +17254,7 @@ document.addEventListener("compositionend", e=>{ if(e.target.id==="blankIn" && a
 if(JUKU) jukuAutoLogin();
 render();
 flush();
+setTimeout(()=>gpwLoad(true), 800);
 if(!JUKU){ loadRoster(); flushDmg(); setTimeout(syncBadges, 2500); setTimeout(syncGifts, 3200); setTimeout(()=>cloudSync(false), 4000); }
 else if(JUKU_CODE_PARAM && !ui.name && !JA.jukuName) jukuCheckCode(JUKU_CODE_PARAM, true);
 </script>
